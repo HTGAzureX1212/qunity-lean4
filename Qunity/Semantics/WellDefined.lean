@@ -5,7 +5,7 @@ import Qunity.Typing.Context
 
 namespace Qunity
 
-/-! ## Agreement of valuations on their common domain -/
+/-! ## Basic valuation lookup lemmas -/
 
 /-- Two valuations agree when they assign the same value to every `(x, S)`
 present in both of their contexts. -/
@@ -1317,315 +1317,175 @@ case functions.  The three entry points below apply the same case family
 through each type's recursor; the values agree because the case functions
 are identical. -/
 
+/-- The shared handler family, applied through whichever of the three
+mutual recursors is being used.  All motives are the constant `Prop`, so the
+recursor's induction hypotheses appear as propositional arguments. -/
+syntax "shared_rec" "(" term ")" "=>" "(" term ")" : term
+
+macro_rules
+  | `(shared_rec ($rec) => ($r)) =>
+      `($rec
+          (motive_1 := fun {_ _ _ _ _ _ _} _ _ _ => Prop)
+          (motive_2 := fun {_ _ _ _} _ _ _ => Prop)
+          (motive_3 := fun {_ _ _ _ _ _ _ _} _ _ _ _ {_ _ _ _} _ _ _ => Prop)
+    (fun {Γ₁ Γ₂ : Context} {_ : Context.WellFormed Γ₁}
+        {_ : Context.WellFormed Γ₂} _ => True)
+    (fun {Γa₁ Γb₁ Γa₂ Γb₂ : Context} {x : Variable} {T : DataType}
+        {_ : Context.WellFormed (Γa₁ ++ [(x, T)] ++ Γb₁)}
+        {_ : Context.WellFormed (Γa₂ ++ [(x, T)] ++ Γb₂)} _ => True)
+    (fun {Γ₁ Γ₂ : Context} {x : Variable} {_ : DataType}
+        {_ : Context.WellFormed Γ₁} {_ : Context.WellFormed Γ₂}
+        {_ : x ∉ Context.dom Γ₁} {_ : x ∉ Context.dom Γ₂} _ => True)
+    (fun {Γ₁ Γ₂ Δ Δ₀ Δ₁ Δ' Δ₀' Δ₁' : Context} {e₀ e₁ : Expression}
+        {T₀ T₁ : DataType}
+        {_ : Context.WellFormed Γ₁} {_ : Context.WellFormed Γ₂}
+        {_ : Context.WellFormed (Δ ++ Δ₀ ++ Δ₁)}
+        {_ : Context.WellFormed (Δ' ++ Δ₀' ++ Δ₁')}
+        (hΓ : List.Perm Γ₁ Γ₂) (hΔ : List.Perm Δ Δ')
+        (h₀ : List.Perm Δ₀ Δ₀') (h₁ : List.Perm Δ₁ Δ₁')
+        {d₀ : PureDerivation Γ₁ (Δ ++ Δ₀) e₀ T₀}
+        {d₁ : PureDerivation Γ₁ (Δ ++ Δ₁) e₁ T₁}
+        {d₀' : PureDerivation Γ₂ (Δ' ++ Δ₀') e₀ T₀}
+        {d₁' : PureDerivation Γ₂ (Δ' ++ Δ₁') e₁ T₁}
+        (r₀ : PureEqv d₀ d₀') (r₁ : PureEqv d₁ d₁')
+        (ih₀ ih₁ : Prop) =>
+      ih₀ ∧ ih₁ ∧
+        (∀ (σ : Valuation Γ₁) (τ : Valuation (Δ ++ Δ₀ ++ Δ₁)),
+          let p := Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ
+          let q := p.1.split (Γ := Δ) (Δ := Δ₀)
+          r₀.transport σ p.1
+            = (σ.reorder hΓ.symm,
+              (q.1.reorder hΔ.symm).append (q.2.reorder h₀.symm))) ∧
+        (∀ (σ : Valuation Γ₁) (τ : Valuation (Δ ++ Δ₀ ++ Δ₁)),
+          let p := Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ
+          let q := p.1.split (Γ := Δ) (Δ := Δ₀)
+          r₁.transport σ (q.1.append p.2)
+            = (σ.reorder hΓ.symm,
+              (q.1.reorder hΔ.symm).append (p.2.reorder h₁.symm))))
+    (fun {Γ₁ Γ₁' Δ₁ Δ₁' G₂ G₂' D₂ D₂' : Context} {e : Expression}
+        {T T' : DataType} {l₁ l₂ : List ((Expression × Expression) × Context)}
+        {_ : Context.WellFormed (Γ₁ ++ Γ₁' ++ Δ₁ ++ Δ₁')}
+        {_ : Context.WellFormed (G₂ ++ G₂' ++ D₂ ++ D₂')}
+        (_ : l₁.map Prod.fst = l₂.map Prod.fst)
+        (hΓ : List.Perm Γ₁ G₂) (hΓ' : List.Perm Γ₁' G₂')
+        (hΔ : List.Perm Δ₁ D₂) (hΔ' : List.Perm Δ₁' D₂')
+        {dMix₁ : MixedDerivation (Γ₁ ++ Δ₁) e T}
+        {dMix₂ : MixedDerivation (G₂ ++ D₂) e T}
+        (r : MixedEqv dMix₁ dMix₂)
+        {_ : Ortho T (l₁.map (Prod.fst ∘ Prod.fst))}
+        {_ : Ortho T (l₂.map (Prod.fst ∘ Prod.fst))}
+        {_ : ∀ x, x ∈ Context.dom Δ₁ →
+          Erases x T' (l₁.map (Prod.snd ∘ Prod.fst))}
+        {_ : ∀ x, x ∈ Context.dom D₂ →
+          Erases x T' (l₂.map (Prod.snd ∘ Prod.fst))}
+        {dB₁ : BranchDerivation Γ₁ Γ₁' Δ₁ Δ₁' l₁ T T'}
+        {dB₂ : BranchDerivation G₂ G₂' D₂ D₂' l₂ T T'}
+        (_ : BranchEqv hΓ hΓ' hΔ hΔ' dB₁ dB₂)
+        (ihr ihrb : Prop) =>
+      ihr ∧ ihrb ∧
+        (∀ (σ : Valuation (Γ₁ ++ Γ₁')) (τ : Valuation (Δ₁ ++ Δ₁')),
+          r.transport
+              ((Valuation.split (Γ := Γ₁) (Δ := Γ₁') σ).1.append
+                (Valuation.split (Γ := Δ₁) (Δ := Δ₁') τ).1)
+            = ((Valuation.split (Γ := G₂) (Δ := G₂')
+                  (σ.reorder (hΓ.append hΓ').symm)).1).append
+                ((Valuation.split (Γ := D₂) (Δ := D₂')
+                  (τ.reorder (hΔ.append hΔ').symm)).1)))
+    (fun {Γ₁ Δ₁ Γ₂ Δ₂ : Context} {e : Expression} {f : Program}
+        {T T' : DataType} {_ _ : ProgramDerivation f (T ⇝ T')}
+        {_ : PureDerivation Γ₁ Δ₁ e T} {_ : PureDerivation Γ₂ Δ₂ e T}
+        hΓ hΔ _ r ih =>
+      ih ∧ (∀ (σ : Valuation Γ₁) (τ : Valuation Δ₁),
+        r.transport σ τ = (σ.reorder hΓ.symm, τ.reorder hΔ.symm)))
+    (fun {Γ₁ Γ₁' Δ₁ Δ₁' Γ₂ Δ₂ : Context} {e : Expression} {T : DataType}
+        {_ : Context.WellFormed Γ₁'} {_ : Context.WellFormed Δ₁'}
+        {_ : PureDerivation Γ₁ Δ₁ e T} {_ : PureDerivation Γ₂ Δ₂ e T}
+        _ _ _ ih => ih)
+    (fun {Γ₁ Δ₁ Γ₂ Γ₂' Δ₂ Δ₂' : Context} {e : Expression} {T : DataType}
+        {_ : Context.WellFormed Γ₂'} {_ : Context.WellFormed Δ₂'}
+        {_ : PureDerivation Γ₁ Δ₁ e T} {_ : PureDerivation Γ₂ Δ₂ e T}
+        _ _ _ ih => ih)
+    (fun {Δ₁ Δ₂ : Context} {e : Expression} {T : DataType}
+        {_ : Context.WellFormed Δ₁} {_ : Context.WellFormed Δ₂}
+        (h : List.Perm Δ₁ Δ₂)
+        (dp₁ : PureDerivation [] Δ₁ e T) (dp₂ : PureDerivation [] Δ₂ e T)
+        (pq : PureEqv dp₁ dp₂) (ihpq : Prop) =>
+      ihpq ∧ (∀ τ : Valuation Δ₁,
+        pq.transport Valuation.nil τ = (Valuation.nil, τ.reorder h.symm)))
+    (fun {Δ₁ Δ₁' Δ₂ : Context} {e : Expression} {T : DataType}
+        {_ : Context.WellFormed Δ₁'}
+        {_ : MixedDerivation Δ₁ e T} {_ : MixedDerivation Δ₂ e T} _ _ ih => ih)
+    (fun {Δ₁ Δ₂ Δ₂' : Context} {e : Expression} {T : DataType}
+        {_ : Context.WellFormed Δ₂'}
+        {_ : MixedDerivation Δ₁ e T} {_ : MixedDerivation Δ₂ e T} _ _ ih => ih)
+    (fun {Δ Δ₀ Δ₁ Δ' Δ₀' Δ₁' e₀ e₁ T₀ T₁ _ _} hΔ h₀ h₁
+        {_ : MixedDerivation (Δ ++ Δ₀) e₀ T₀} {_ : MixedDerivation (Δ ++ Δ₁) e₁ T₁}
+        {_ : MixedDerivation (Δ' ++ Δ₀') e₀ T₀} {_ : MixedDerivation (Δ' ++ Δ₁') e₁ T₁}
+        r₀ r₁ ih₀ ih₁ =>
+      ih₀ ∧ ih₁ ∧
+        (∀ (a : Valuation Δ) (b : Valuation Δ₀),
+          r₀.transport (a.append b)
+            = (a.reorder hΔ.symm).append (b.reorder h₀.symm)) ∧
+        (∀ (a : Valuation Δ) (b : Valuation Δ₁),
+          r₁.transport (a.append b)
+            = (a.reorder hΔ.symm).append (b.reorder h₁.symm)))
+    (fun {Δ₀ Δ₁ Δ₀' Δ₁' e₀ e₁ T _ _} _ _
+        {_ : MixedDerivation Δ₀ e₀ T} {_ : MixedDerivation Δ₁ e₁ T}
+        {_ : MixedDerivation Δ₀' e₀ T} {_ : MixedDerivation Δ₁' e₁ T}
+        _ _ ih₀ ih₁ => ih₀ ∧ ih₁)
+    (fun {Δ Δ' : Context} {e : Expression} {f : Program} {T T' : DataType}
+        {_ _ : ProgramDerivation f (T ⇛ T')}
+        {_ : MixedDerivation Δ e T} {_ : MixedDerivation Δ' e T}
+        _ _ ih => ih)
+    (fun {Δ Δ₀ Δ₁ Δs Δ₀s Δ₁s : Context} {e₀ e₁ : Expression}
+        {T₀ T₁ : DataType}
+        {_ : Context.WellFormed ((Δs ++ Δ₀s) ++ Δ₁s)}
+        {_ : Context.WellFormed ((Δ ++ Δ₀) ++ Δ₁)}
+        {_ : Context.WellFormed (Δs ++ Δ₀s)}
+        {_ : Context.WellFormed (Δs ++ Δ₁s)}
+        {_ : PureDerivation [] (Δs ++ Δ₀s) e₀ T₀}
+        {_ : PureDerivation [] (Δs ++ Δ₁s) e₁ T₁}
+        hΔ h₀ h₁
+        {_ : MixedDerivation (Δ ++ Δ₀) e₀ T₀}
+        {_ : MixedDerivation (Δ ++ Δ₁) e₁ T₁}
+        r₀ r₁ ih₀ ih₁ =>
+      ih₀ ∧ ih₁ ∧
+        (∀ (a : Valuation Δs) (b : Valuation Δ₀s),
+          r₀.transport (a.append b)
+            = (a.reorder hΔ.symm).append (b.reorder h₀.symm)) ∧
+        (∀ (a : Valuation Δs) (b : Valuation Δ₁s),
+          r₁.transport (a.append b)
+            = (a.reorder hΔ.symm).append (b.reorder h₁.symm)))
+    (fun {Δd Δ : Context} {e : Expression} {f : Program} {T T' : DataType}
+        {_ : Context.WellFormed Δd}
+        {_ : PureDerivation [] Δd e T}
+        {_ : ProgramDerivation f (T ⇝ T')}
+        {_ : MixedDerivation Δ e T}
+        _ ih => ih)
+    (fun {_ _ _ _ _ _ _ _ _ _ _ _ _ _} => True)
+    (fun {Γ₁ Γ₁' Δ₁ Δ₁' _ _ _ _ hΓ hΓ' hΔ hΔ' _ _ Γⱼ₁ _ _ _ _ _
+          _ _ _ _ _ _} hp hb _ ihp ihb ihrt =>
+      ihp ∧ ihb ∧ ihrt ∧
+        (∀ (σ : Valuation (Γ₁ ++ Γ₁')) (τ : Valuation (Δ₁ ++ Δ₁'))
+            (σⱼ : Valuation Γⱼ₁),
+          hb.transport (σ.append σⱼ) τ
+            = ((σ.reorder (hΓ.append hΓ').symm).append
+                (σⱼ.reorder (hp.τPerm).symm),
+              τ.reorder (hΔ.append hΔ').symm)))
+          $r)
+
+
 /-- Compatibility for pure equivalences. -/
 def PureEqv.Shared {Γ₁ Δ₁ Γ₂ Δ₂ : Context} {e₁ e₂ : Expression} {T : DataType}
     {d₁ : PureDerivation Γ₁ Δ₁ e₁ T} {d₂ : PureDerivation Γ₂ Δ₂ e₂ T}
     (r : PureEqv d₁ d₂) : Prop :=
-  PureEqv.rec
-    (motive_1 := fun {_ _ _ _ _ _ _} _ _ _ => Prop)
-    (motive_2 := fun {_ _ _ _} _ _ _ => Prop)
-    (motive_3 := fun {_ _ _ _ _ _ _ _} _ _ _ _ {_ _ _ _} _ _ _ => Prop)
-    (fun {Γ₁ Γ₂ : Context} {_ : Context.WellFormed Γ₁}
-        {_ : Context.WellFormed Γ₂} _ => True)
-    (fun {Γa₁ Γb₁ Γa₂ Γb₂ : Context} {x : Variable} {T : DataType}
-        {_ : Context.WellFormed (Γa₁ ++ [(x, T)] ++ Γb₁)}
-        {_ : Context.WellFormed (Γa₂ ++ [(x, T)] ++ Γb₂)} _ => True)
-    (fun {Γ₁ Γ₂ : Context} {x : Variable} {_ : DataType}
-        {_ : Context.WellFormed Γ₁} {_ : Context.WellFormed Γ₂}
-        {_ : x ∉ Context.dom Γ₁} {_ : x ∉ Context.dom Γ₂} _ => True)
-    (fun {Γ₁ Γ₂ Δ Δ₀ Δ₁ Δ' Δ₀' Δ₁' : Context} {e₀ e₁ : Expression}
-        {T₀ T₁ : DataType}
-        {_ : Context.WellFormed Γ₁} {_ : Context.WellFormed Γ₂}
-        {_ : Context.WellFormed (Δ ++ Δ₀ ++ Δ₁)}
-        {_ : Context.WellFormed (Δ' ++ Δ₀' ++ Δ₁')}
-        (hΓ : List.Perm Γ₁ Γ₂) (hΔ : List.Perm Δ Δ')
-        (h₀ : List.Perm Δ₀ Δ₀') (h₁ : List.Perm Δ₁ Δ₁')
-        {d₀ : PureDerivation Γ₁ (Δ ++ Δ₀) e₀ T₀}
-        {d₁ : PureDerivation Γ₁ (Δ ++ Δ₁) e₁ T₁}
-        {d₀' : PureDerivation Γ₂ (Δ' ++ Δ₀') e₀ T₀}
-        {d₁' : PureDerivation Γ₂ (Δ' ++ Δ₁') e₁ T₁}
-        (r₀ : PureEqv d₀ d₀') (r₁ : PureEqv d₁ d₁')
-        (ih₀ ih₁ : Prop) =>
-      ih₀ ∧ ih₁ ∧
-        (∀ (σ : Valuation Γ₁) (τ : Valuation (Δ ++ Δ₀ ++ Δ₁)),
-          let p := Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ
-          let q := p.1.split (Γ := Δ) (Δ := Δ₀)
-          r₀.transport σ p.1
-            = (σ.reorder hΓ.symm,
-              (q.1.reorder hΔ.symm).append (q.2.reorder h₀.symm))) ∧
-        (∀ (σ : Valuation Γ₁) (τ : Valuation (Δ ++ Δ₀ ++ Δ₁)),
-          let p := Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ
-          let q := p.1.split (Γ := Δ) (Δ := Δ₀)
-          r₁.transport σ (q.1.append p.2)
-            = (σ.reorder hΓ.symm,
-              (q.1.reorder hΔ.symm).append (p.2.reorder h₁.symm))))
-    (fun {Γ₁ Γ₁' Δ₁ Δ₁' G₂ G₂' D₂ D₂' : Context} {e : Expression}
-        {T T' : DataType} {l₁ l₂ : List ((Expression × Expression) × Context)}
-        {_ : Context.WellFormed (Γ₁ ++ Γ₁' ++ Δ₁ ++ Δ₁')}
-        {_ : Context.WellFormed (G₂ ++ G₂' ++ D₂ ++ D₂')}
-        (_ : l₁.map Prod.fst = l₂.map Prod.fst)
-        (hΓ : List.Perm Γ₁ G₂) (hΓ' : List.Perm Γ₁' G₂')
-        (hΔ : List.Perm Δ₁ D₂) (hΔ' : List.Perm Δ₁' D₂')
-        {dMix₁ : MixedDerivation (Γ₁ ++ Δ₁) e T}
-        {dMix₂ : MixedDerivation (G₂ ++ D₂) e T}
-        (r : MixedEqv dMix₁ dMix₂)
-        {_ : Ortho T (l₁.map (Prod.fst ∘ Prod.fst))}
-        {_ : Ortho T (l₂.map (Prod.fst ∘ Prod.fst))}
-        {_ : ∀ x, x ∈ Context.dom Δ₁ →
-          Erases x T' (l₁.map (Prod.snd ∘ Prod.fst))}
-        {_ : ∀ x, x ∈ Context.dom D₂ →
-          Erases x T' (l₂.map (Prod.snd ∘ Prod.fst))}
-        {dB₁ : BranchDerivation Γ₁ Γ₁' Δ₁ Δ₁' l₁ T T'}
-        {dB₂ : BranchDerivation G₂ G₂' D₂ D₂' l₂ T T'}
-        (_ : BranchEqv hΓ hΓ' hΔ hΔ' dB₁ dB₂)
-        (ihr ihrb : Prop) =>
-      ihr ∧ ihrb ∧
-        (∀ (σ : Valuation (Γ₁ ++ Γ₁')) (τ : Valuation (Δ₁ ++ Δ₁')),
-          r.transport
-              ((Valuation.split (Γ := Γ₁) (Δ := Γ₁') σ).1.append
-                (Valuation.split (Γ := Δ₁) (Δ := Δ₁') τ).1)
-            = ((Valuation.split (Γ := G₂) (Δ := G₂')
-                  (σ.reorder (hΓ.append hΓ').symm)).1).append
-                ((Valuation.split (Γ := D₂) (Δ := D₂')
-                  (τ.reorder (hΔ.append hΔ').symm)).1)))
-    (fun {Γ₁ Δ₁ Γ₂ Δ₂ : Context} {e : Expression} {f : Program}
-        {T T' : DataType} {_ _ : ProgramDerivation f (T ⇝ T')}
-        {_ : PureDerivation Γ₁ Δ₁ e T} {_ : PureDerivation Γ₂ Δ₂ e T}
-        hΓ hΔ _ r ih =>
-      ih ∧ (∀ (σ : Valuation Γ₁) (τ : Valuation Δ₁),
-        r.transport σ τ = (σ.reorder hΓ.symm, τ.reorder hΔ.symm)))
-    (fun {Γ₁ Γ₁' Δ₁ Δ₁' Γ₂ Δ₂ : Context} {e : Expression} {T : DataType}
-        {_ : Context.WellFormed Γ₁'} {_ : Context.WellFormed Δ₁'}
-        {_ : PureDerivation Γ₁ Δ₁ e T} {_ : PureDerivation Γ₂ Δ₂ e T}
-        _ _ _ ih => ih)
-    (fun {Γ₁ Δ₁ Γ₂ Γ₂' Δ₂ Δ₂' : Context} {e : Expression} {T : DataType}
-        {_ : Context.WellFormed Γ₂'} {_ : Context.WellFormed Δ₂'}
-        {_ : PureDerivation Γ₁ Δ₁ e T} {_ : PureDerivation Γ₂ Δ₂ e T}
-        _ _ _ ih => ih)
-    (fun {Δ₁ Δ₂ : Context} {e : Expression} {T : DataType}
-        {_ : Context.WellFormed Δ₁} {_ : Context.WellFormed Δ₂}
-        (h : List.Perm Δ₁ Δ₂)
-        (dp₁ : PureDerivation [] Δ₁ e T) (dp₂ : PureDerivation [] Δ₂ e T)
-        (pq : PureEqv dp₁ dp₂) (ihpq : Prop) =>
-      ihpq ∧ (∀ τ : Valuation Δ₁,
-        pq.transport Valuation.nil τ = (Valuation.nil, τ.reorder h.symm)))
-    (fun {Δ₁ Δ₁' Δ₂ : Context} {e : Expression} {T : DataType}
-        {_ : Context.WellFormed Δ₁'}
-        {_ : MixedDerivation Δ₁ e T} {_ : MixedDerivation Δ₂ e T} _ _ ih => ih)
-    (fun {Δ₁ Δ₂ Δ₂' : Context} {e : Expression} {T : DataType}
-        {_ : Context.WellFormed Δ₂'}
-        {_ : MixedDerivation Δ₁ e T} {_ : MixedDerivation Δ₂ e T} _ _ ih => ih)
-    (fun {Δ Δ₀ Δ₁ Δ' Δ₀' Δ₁' e₀ e₁ T₀ T₁ _ _} hΔ h₀ h₁
-        {_ : MixedDerivation (Δ ++ Δ₀) e₀ T₀} {_ : MixedDerivation (Δ ++ Δ₁) e₁ T₁}
-        {_ : MixedDerivation (Δ' ++ Δ₀') e₀ T₀} {_ : MixedDerivation (Δ' ++ Δ₁') e₁ T₁}
-        r₀ r₁ ih₀ ih₁ =>
-      ih₀ ∧ ih₁ ∧
-        (∀ (a : Valuation Δ) (b : Valuation Δ₀),
-          r₀.transport (a.append b)
-            = (a.reorder hΔ.symm).append (b.reorder h₀.symm)) ∧
-        (∀ (a : Valuation Δ) (b : Valuation Δ₁),
-          r₁.transport (a.append b)
-            = (a.reorder hΔ.symm).append (b.reorder h₁.symm)))
-    (fun {Δ₀ Δ₁ Δ₀' Δ₁' e₀ e₁ T _ _} _ _
-        {_ : MixedDerivation Δ₀ e₀ T} {_ : MixedDerivation Δ₁ e₁ T}
-        {_ : MixedDerivation Δ₀' e₀ T} {_ : MixedDerivation Δ₁' e₁ T}
-        _ _ ih₀ ih₁ => ih₀ ∧ ih₁)
-    (fun {Δ Δ' : Context} {e : Expression} {f : Program} {T T' : DataType}
-        {_ _ : ProgramDerivation f (T ⇛ T')}
-        {_ : MixedDerivation Δ e T} {_ : MixedDerivation Δ' e T}
-        _ _ ih => ih)
-    (fun {Δ Δ₀ Δ₁ Δs Δ₀s Δ₁s : Context} {e₀ e₁ : Expression}
-        {T₀ T₁ : DataType}
-        {_ : Context.WellFormed ((Δs ++ Δ₀s) ++ Δ₁s)}
-        {_ : Context.WellFormed ((Δ ++ Δ₀) ++ Δ₁)}
-        {_ : Context.WellFormed (Δs ++ Δ₀s)}
-        {_ : Context.WellFormed (Δs ++ Δ₁s)}
-        {_ : PureDerivation [] (Δs ++ Δ₀s) e₀ T₀}
-        {_ : PureDerivation [] (Δs ++ Δ₁s) e₁ T₁}
-        hΔ h₀ h₁
-        {_ : MixedDerivation (Δ ++ Δ₀) e₀ T₀}
-        {_ : MixedDerivation (Δ ++ Δ₁) e₁ T₁}
-        r₀ r₁ ih₀ ih₁ =>
-      ih₀ ∧ ih₁ ∧
-        (∀ (a : Valuation Δs) (b : Valuation Δ₀s),
-          r₀.transport (a.append b)
-            = (a.reorder hΔ.symm).append (b.reorder h₀.symm)) ∧
-        (∀ (a : Valuation Δs) (b : Valuation Δ₁s),
-          r₁.transport (a.append b)
-            = (a.reorder hΔ.symm).append (b.reorder h₁.symm)))
-    (fun {Δd Δ : Context} {e : Expression} {f : Program} {T T' : DataType}
-        {_ : Context.WellFormed Δd}
-        {_ : PureDerivation [] Δd e T}
-        {_ : ProgramDerivation f (T ⇝ T')}
-        {_ : MixedDerivation Δ e T}
-        _ ih => ih)
-    (fun {_ _ _ _ _ _ _ _ _ _ _ _ _ _} => True)
-    (fun {Γ₁ Γ₁' Δ₁ Δ₁' _ _ _ _ hΓ hΓ' hΔ hΔ' _ _ Γⱼ₁ _ _ _ _ _
-          _ _ _ _ _ _} hp hb _ ihp ihb ihrt =>
-      ihp ∧ ihb ∧ ihrt ∧
-        (∀ (σ : Valuation (Γ₁ ++ Γ₁')) (τ : Valuation (Δ₁ ++ Δ₁'))
-            (σⱼ : Valuation Γⱼ₁),
-          hb.transport (σ.append σⱼ) τ
-            = ((σ.reorder (hΓ.append hΓ').symm).append
-                (σⱼ.reorder (hp.τPerm).symm),
-              τ.reorder (hΔ.append hΔ').symm)))
-    r
+  shared_rec (PureEqv.rec) => (r)
 
-/-- Compatibility for mixed equivalences. -/
 def MixedEqv.Shared {Δ₁ Δ₂ : Context} {e : Expression} {T : DataType}
     {d₁ : MixedDerivation Δ₁ e T} {d₂ : MixedDerivation Δ₂ e T}
     (r : MixedEqv d₁ d₂) : Prop :=
-  MixedEqv.rec
-    (motive_1 := fun {_ _ _ _ _ _ _} _ _ _ => Prop)
-    (motive_2 := fun {_ _ _ _} _ _ _ => Prop)
-    (motive_3 := fun {_ _ _ _ _ _ _ _} _ _ _ _ {_ _ _ _} _ _ _ => Prop)
-    (fun {Γ₁ Γ₂ : Context} {_ : Context.WellFormed Γ₁}
-        {_ : Context.WellFormed Γ₂} _ => True)
-    (fun {Γa₁ Γb₁ Γa₂ Γb₂ : Context} {x : Variable} {T : DataType}
-        {_ : Context.WellFormed (Γa₁ ++ [(x, T)] ++ Γb₁)}
-        {_ : Context.WellFormed (Γa₂ ++ [(x, T)] ++ Γb₂)} _ => True)
-    (fun {Γ₁ Γ₂ : Context} {x : Variable} {_ : DataType}
-        {_ : Context.WellFormed Γ₁} {_ : Context.WellFormed Γ₂}
-        {_ : x ∉ Context.dom Γ₁} {_ : x ∉ Context.dom Γ₂} _ => True)
-    (fun {Γ₁ Γ₂ Δ Δ₀ Δ₁ Δ' Δ₀' Δ₁' : Context} {e₀ e₁ : Expression}
-        {T₀ T₁ : DataType}
-        {_ : Context.WellFormed Γ₁} {_ : Context.WellFormed Γ₂}
-        {_ : Context.WellFormed (Δ ++ Δ₀ ++ Δ₁)}
-        {_ : Context.WellFormed (Δ' ++ Δ₀' ++ Δ₁')}
-        (hΓ : List.Perm Γ₁ Γ₂) (hΔ : List.Perm Δ Δ')
-        (h₀ : List.Perm Δ₀ Δ₀') (h₁ : List.Perm Δ₁ Δ₁')
-        {d₀ : PureDerivation Γ₁ (Δ ++ Δ₀) e₀ T₀}
-        {d₁ : PureDerivation Γ₁ (Δ ++ Δ₁) e₁ T₁}
-        {d₀' : PureDerivation Γ₂ (Δ' ++ Δ₀') e₀ T₀}
-        {d₁' : PureDerivation Γ₂ (Δ' ++ Δ₁') e₁ T₁}
-        (r₀ : PureEqv d₀ d₀') (r₁ : PureEqv d₁ d₁')
-        (ih₀ ih₁ : Prop) =>
-      ih₀ ∧ ih₁ ∧
-        (∀ (σ : Valuation Γ₁) (τ : Valuation (Δ ++ Δ₀ ++ Δ₁)),
-          let p := Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ
-          let q := p.1.split (Γ := Δ) (Δ := Δ₀)
-          r₀.transport σ p.1
-            = (σ.reorder hΓ.symm,
-              (q.1.reorder hΔ.symm).append (q.2.reorder h₀.symm))) ∧
-        (∀ (σ : Valuation Γ₁) (τ : Valuation (Δ ++ Δ₀ ++ Δ₁)),
-          let p := Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ
-          let q := p.1.split (Γ := Δ) (Δ := Δ₀)
-          r₁.transport σ (q.1.append p.2)
-            = (σ.reorder hΓ.symm,
-              (q.1.reorder hΔ.symm).append (p.2.reorder h₁.symm))))
-    (fun {Γ₁ Γ₁' Δ₁ Δ₁' G₂ G₂' D₂ D₂' : Context} {e : Expression}
-        {T T' : DataType} {l₁ l₂ : List ((Expression × Expression) × Context)}
-        {_ : Context.WellFormed (Γ₁ ++ Γ₁' ++ Δ₁ ++ Δ₁')}
-        {_ : Context.WellFormed (G₂ ++ G₂' ++ D₂ ++ D₂')}
-        (_ : l₁.map Prod.fst = l₂.map Prod.fst)
-        (hΓ : List.Perm Γ₁ G₂) (hΓ' : List.Perm Γ₁' G₂')
-        (hΔ : List.Perm Δ₁ D₂) (hΔ' : List.Perm Δ₁' D₂')
-        {dMix₁ : MixedDerivation (Γ₁ ++ Δ₁) e T}
-        {dMix₂ : MixedDerivation (G₂ ++ D₂) e T}
-        (r : MixedEqv dMix₁ dMix₂)
-        {_ : Ortho T (l₁.map (Prod.fst ∘ Prod.fst))}
-        {_ : Ortho T (l₂.map (Prod.fst ∘ Prod.fst))}
-        {_ : ∀ x, x ∈ Context.dom Δ₁ →
-          Erases x T' (l₁.map (Prod.snd ∘ Prod.fst))}
-        {_ : ∀ x, x ∈ Context.dom D₂ →
-          Erases x T' (l₂.map (Prod.snd ∘ Prod.fst))}
-        {dB₁ : BranchDerivation Γ₁ Γ₁' Δ₁ Δ₁' l₁ T T'}
-        {dB₂ : BranchDerivation G₂ G₂' D₂ D₂' l₂ T T'}
-        (_ : BranchEqv hΓ hΓ' hΔ hΔ' dB₁ dB₂)
-        (ihr ihrb : Prop) =>
-      ihr ∧ ihrb ∧
-        (∀ (σ : Valuation (Γ₁ ++ Γ₁')) (τ : Valuation (Δ₁ ++ Δ₁')),
-          r.transport
-              ((Valuation.split (Γ := Γ₁) (Δ := Γ₁') σ).1.append
-                (Valuation.split (Γ := Δ₁) (Δ := Δ₁') τ).1)
-            = ((Valuation.split (Γ := G₂) (Δ := G₂')
-                  (σ.reorder (hΓ.append hΓ').symm)).1).append
-                ((Valuation.split (Γ := D₂) (Δ := D₂')
-                  (τ.reorder (hΔ.append hΔ').symm)).1)))
-    (fun {Γ₁ Δ₁ Γ₂ Δ₂ : Context} {e : Expression} {f : Program}
-        {T T' : DataType} {_ _ : ProgramDerivation f (T ⇝ T')}
-        {_ : PureDerivation Γ₁ Δ₁ e T} {_ : PureDerivation Γ₂ Δ₂ e T}
-        hΓ hΔ _ r ih =>
-      ih ∧ (∀ (σ : Valuation Γ₁) (τ : Valuation Δ₁),
-        r.transport σ τ = (σ.reorder hΓ.symm, τ.reorder hΔ.symm)))
-    (fun {Γ₁ Γ₁' Δ₁ Δ₁' Γ₂ Δ₂ : Context} {e : Expression} {T : DataType}
-        {_ : Context.WellFormed Γ₁'} {_ : Context.WellFormed Δ₁'}
-        {_ : PureDerivation Γ₁ Δ₁ e T} {_ : PureDerivation Γ₂ Δ₂ e T}
-        _ _ _ ih => ih)
-    (fun {Γ₁ Δ₁ Γ₂ Γ₂' Δ₂ Δ₂' : Context} {e : Expression} {T : DataType}
-        {_ : Context.WellFormed Γ₂'} {_ : Context.WellFormed Δ₂'}
-        {_ : PureDerivation Γ₁ Δ₁ e T} {_ : PureDerivation Γ₂ Δ₂ e T}
-        _ _ _ ih => ih)
-    (fun {Δ₁ Δ₂ : Context} {e : Expression} {T : DataType}
-        {_ : Context.WellFormed Δ₁} {_ : Context.WellFormed Δ₂}
-        (h : List.Perm Δ₁ Δ₂)
-        (dp₁ : PureDerivation [] Δ₁ e T) (dp₂ : PureDerivation [] Δ₂ e T)
-        (pq : PureEqv dp₁ dp₂) (ihpq : Prop) =>
-      ihpq ∧ (∀ τ : Valuation Δ₁,
-        pq.transport Valuation.nil τ = (Valuation.nil, τ.reorder h.symm)))
-    (fun {Δ₁ Δ₁' Δ₂ : Context} {e : Expression} {T : DataType}
-        {_ : Context.WellFormed Δ₁'}
-        {_ : MixedDerivation Δ₁ e T} {_ : MixedDerivation Δ₂ e T} _ _ ih => ih)
-    (fun {Δ₁ Δ₂ Δ₂' : Context} {e : Expression} {T : DataType}
-        {_ : Context.WellFormed Δ₂'}
-        {_ : MixedDerivation Δ₁ e T} {_ : MixedDerivation Δ₂ e T} _ _ ih => ih)
-    (fun {Δ Δ₀ Δ₁ Δ' Δ₀' Δ₁' e₀ e₁ T₀ T₁ _ _} hΔ h₀ h₁
-        {_ : MixedDerivation (Δ ++ Δ₀) e₀ T₀} {_ : MixedDerivation (Δ ++ Δ₁) e₁ T₁}
-        {_ : MixedDerivation (Δ' ++ Δ₀') e₀ T₀} {_ : MixedDerivation (Δ' ++ Δ₁') e₁ T₁}
-        r₀ r₁ ih₀ ih₁ =>
-      ih₀ ∧ ih₁ ∧
-        (∀ (a : Valuation Δ) (b : Valuation Δ₀),
-          r₀.transport (a.append b)
-            = (a.reorder hΔ.symm).append (b.reorder h₀.symm)) ∧
-        (∀ (a : Valuation Δ) (b : Valuation Δ₁),
-          r₁.transport (a.append b)
-            = (a.reorder hΔ.symm).append (b.reorder h₁.symm)))
-    (fun {Δ₀ Δ₁ Δ₀' Δ₁' e₀ e₁ T _ _} _ _
-        {_ : MixedDerivation Δ₀ e₀ T} {_ : MixedDerivation Δ₁ e₁ T}
-        {_ : MixedDerivation Δ₀' e₀ T} {_ : MixedDerivation Δ₁' e₁ T}
-        _ _ ih₀ ih₁ => ih₀ ∧ ih₁)
-    (fun {Δ Δ' : Context} {e : Expression} {f : Program} {T T' : DataType}
-        {_ _ : ProgramDerivation f (T ⇛ T')}
-        {_ : MixedDerivation Δ e T} {_ : MixedDerivation Δ' e T}
-        _ _ ih => ih)
-    (fun {Δ Δ₀ Δ₁ Δs Δ₀s Δ₁s : Context} {e₀ e₁ : Expression}
-        {T₀ T₁ : DataType}
-        {_ : Context.WellFormed ((Δs ++ Δ₀s) ++ Δ₁s)}
-        {_ : Context.WellFormed ((Δ ++ Δ₀) ++ Δ₁)}
-        {_ : Context.WellFormed (Δs ++ Δ₀s)}
-        {_ : Context.WellFormed (Δs ++ Δ₁s)}
-        {_ : PureDerivation [] (Δs ++ Δ₀s) e₀ T₀}
-        {_ : PureDerivation [] (Δs ++ Δ₁s) e₁ T₁}
-        hΔ h₀ h₁
-        {_ : MixedDerivation (Δ ++ Δ₀) e₀ T₀}
-        {_ : MixedDerivation (Δ ++ Δ₁) e₁ T₁}
-        r₀ r₁ ih₀ ih₁ =>
-      ih₀ ∧ ih₁ ∧
-        (∀ (a : Valuation Δs) (b : Valuation Δ₀s),
-          r₀.transport (a.append b)
-            = (a.reorder hΔ.symm).append (b.reorder h₀.symm)) ∧
-        (∀ (a : Valuation Δs) (b : Valuation Δ₁s),
-          r₁.transport (a.append b)
-            = (a.reorder hΔ.symm).append (b.reorder h₁.symm)))
-    (fun {Δd Δ : Context} {e : Expression} {f : Program} {T T' : DataType}
-        {_ : Context.WellFormed Δd}
-        {_ : PureDerivation [] Δd e T}
-        {_ : ProgramDerivation f (T ⇝ T')}
-        {_ : MixedDerivation Δ e T}
-        _ ih => ih)
-    (fun {_ _ _ _ _ _ _ _ _ _ _ _ _ _} => True)
-    (fun {Γ₁ Γ₁' Δ₁ Δ₁' _ _ _ _ hΓ hΓ' hΔ hΔ' _ _ Γⱼ₁ _ _ _ _ _
-          _ _ _ _ _ _} hp hb _ ihp ihb ihrt =>
-      ihp ∧ ihb ∧ ihrt ∧
-        (∀ (σ : Valuation (Γ₁ ++ Γ₁')) (τ : Valuation (Δ₁ ++ Δ₁'))
-            (σⱼ : Valuation Γⱼ₁),
-          hb.transport (σ.append σⱼ) τ
-            = ((σ.reorder (hΓ.append hΓ').symm).append
-                (σⱼ.reorder (hp.τPerm).symm),
-              τ.reorder (hΔ.append hΔ').symm)))
-    r
+  shared_rec (MixedEqv.rec) => (r)
 
-/-- Compatibility for branch equivalences. -/
 def BranchEqv.Shared {Γ₁ Γ₁' Δ₁ Δ₁' Γ₂ Γ₂' Δ₂ Δ₂' : Context}
     {hΓ : List.Perm Γ₁ Γ₂} {hΓ' : List.Perm Γ₁' Γ₂'}
     {hΔ : List.Perm Δ₁ Δ₂} {hΔ' : List.Perm Δ₁' Δ₂'}
@@ -1633,158 +1493,8 @@ def BranchEqv.Shared {Γ₁ Γ₁' Δ₁ Δ₁' Γ₂ Γ₂' Δ₂ Δ₂' : Cont
     {b₁ : BranchDerivation Γ₁ Γ₁' Δ₁ Δ₁' l₁ T T'}
     {b₂ : BranchDerivation Γ₂ Γ₂' Δ₂ Δ₂' l₂ T T'}
     (rb : BranchEqv hΓ hΓ' hΔ hΔ' b₁ b₂) : Prop :=
-  BranchEqv.rec
-    (motive_1 := fun {_ _ _ _ _ _ _} _ _ _ => Prop)
-    (motive_2 := fun {_ _ _ _} _ _ _ => Prop)
-    (motive_3 := fun {_ _ _ _ _ _ _ _} _ _ _ _ {_ _ _ _} _ _ _ => Prop)
-    (fun {Γ₁ Γ₂ : Context} {_ : Context.WellFormed Γ₁}
-        {_ : Context.WellFormed Γ₂} _ => True)
-    (fun {Γa₁ Γb₁ Γa₂ Γb₂ : Context} {x : Variable} {T : DataType}
-        {_ : Context.WellFormed (Γa₁ ++ [(x, T)] ++ Γb₁)}
-        {_ : Context.WellFormed (Γa₂ ++ [(x, T)] ++ Γb₂)} _ => True)
-    (fun {Γ₁ Γ₂ : Context} {x : Variable} {_ : DataType}
-        {_ : Context.WellFormed Γ₁} {_ : Context.WellFormed Γ₂}
-        {_ : x ∉ Context.dom Γ₁} {_ : x ∉ Context.dom Γ₂} _ => True)
-    (fun {Γ₁ Γ₂ Δ Δ₀ Δ₁ Δ' Δ₀' Δ₁' : Context} {e₀ e₁ : Expression}
-        {T₀ T₁ : DataType}
-        {_ : Context.WellFormed Γ₁} {_ : Context.WellFormed Γ₂}
-        {_ : Context.WellFormed (Δ ++ Δ₀ ++ Δ₁)}
-        {_ : Context.WellFormed (Δ' ++ Δ₀' ++ Δ₁')}
-        (hΓ : List.Perm Γ₁ Γ₂) (hΔ : List.Perm Δ Δ')
-        (h₀ : List.Perm Δ₀ Δ₀') (h₁ : List.Perm Δ₁ Δ₁')
-        {d₀ : PureDerivation Γ₁ (Δ ++ Δ₀) e₀ T₀}
-        {d₁ : PureDerivation Γ₁ (Δ ++ Δ₁) e₁ T₁}
-        {d₀' : PureDerivation Γ₂ (Δ' ++ Δ₀') e₀ T₀}
-        {d₁' : PureDerivation Γ₂ (Δ' ++ Δ₁') e₁ T₁}
-        (r₀ : PureEqv d₀ d₀') (r₁ : PureEqv d₁ d₁')
-        (ih₀ ih₁ : Prop) =>
-      ih₀ ∧ ih₁ ∧
-        (∀ (σ : Valuation Γ₁) (τ : Valuation (Δ ++ Δ₀ ++ Δ₁)),
-          let p := Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ
-          let q := p.1.split (Γ := Δ) (Δ := Δ₀)
-          r₀.transport σ p.1
-            = (σ.reorder hΓ.symm,
-              (q.1.reorder hΔ.symm).append (q.2.reorder h₀.symm))) ∧
-        (∀ (σ : Valuation Γ₁) (τ : Valuation (Δ ++ Δ₀ ++ Δ₁)),
-          let p := Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ
-          let q := p.1.split (Γ := Δ) (Δ := Δ₀)
-          r₁.transport σ (q.1.append p.2)
-            = (σ.reorder hΓ.symm,
-              (q.1.reorder hΔ.symm).append (p.2.reorder h₁.symm))))
-    (fun {Γ₁ Γ₁' Δ₁ Δ₁' G₂ G₂' D₂ D₂' : Context} {e : Expression}
-        {T T' : DataType} {l₁ l₂ : List ((Expression × Expression) × Context)}
-        {_ : Context.WellFormed (Γ₁ ++ Γ₁' ++ Δ₁ ++ Δ₁')}
-        {_ : Context.WellFormed (G₂ ++ G₂' ++ D₂ ++ D₂')}
-        (_ : l₁.map Prod.fst = l₂.map Prod.fst)
-        (hΓ : List.Perm Γ₁ G₂) (hΓ' : List.Perm Γ₁' G₂')
-        (hΔ : List.Perm Δ₁ D₂) (hΔ' : List.Perm Δ₁' D₂')
-        {dMix₁ : MixedDerivation (Γ₁ ++ Δ₁) e T}
-        {dMix₂ : MixedDerivation (G₂ ++ D₂) e T}
-        (r : MixedEqv dMix₁ dMix₂)
-        {_ : Ortho T (l₁.map (Prod.fst ∘ Prod.fst))}
-        {_ : Ortho T (l₂.map (Prod.fst ∘ Prod.fst))}
-        {_ : ∀ x, x ∈ Context.dom Δ₁ →
-          Erases x T' (l₁.map (Prod.snd ∘ Prod.fst))}
-        {_ : ∀ x, x ∈ Context.dom D₂ →
-          Erases x T' (l₂.map (Prod.snd ∘ Prod.fst))}
-        {dB₁ : BranchDerivation Γ₁ Γ₁' Δ₁ Δ₁' l₁ T T'}
-        {dB₂ : BranchDerivation G₂ G₂' D₂ D₂' l₂ T T'}
-        (_ : BranchEqv hΓ hΓ' hΔ hΔ' dB₁ dB₂)
-        (ihr ihrb : Prop) =>
-      ihr ∧ ihrb ∧
-        (∀ (σ : Valuation (Γ₁ ++ Γ₁')) (τ : Valuation (Δ₁ ++ Δ₁')),
-          r.transport
-              ((Valuation.split (Γ := Γ₁) (Δ := Γ₁') σ).1.append
-                (Valuation.split (Γ := Δ₁) (Δ := Δ₁') τ).1)
-            = ((Valuation.split (Γ := G₂) (Δ := G₂')
-                  (σ.reorder (hΓ.append hΓ').symm)).1).append
-                ((Valuation.split (Γ := D₂) (Δ := D₂')
-                  (τ.reorder (hΔ.append hΔ').symm)).1)))
-    (fun {Γ₁ Δ₁ Γ₂ Δ₂ : Context} {e : Expression} {f : Program}
-        {T T' : DataType} {_ _ : ProgramDerivation f (T ⇝ T')}
-        {_ : PureDerivation Γ₁ Δ₁ e T} {_ : PureDerivation Γ₂ Δ₂ e T}
-        hΓ hΔ _ r ih =>
-      ih ∧ (∀ (σ : Valuation Γ₁) (τ : Valuation Δ₁),
-        r.transport σ τ = (σ.reorder hΓ.symm, τ.reorder hΔ.symm)))
-    (fun {Γ₁ Γ₁' Δ₁ Δ₁' Γ₂ Δ₂ : Context} {e : Expression} {T : DataType}
-        {_ : Context.WellFormed Γ₁'} {_ : Context.WellFormed Δ₁'}
-        {_ : PureDerivation Γ₁ Δ₁ e T} {_ : PureDerivation Γ₂ Δ₂ e T}
-        _ _ _ ih => ih)
-    (fun {Γ₁ Δ₁ Γ₂ Γ₂' Δ₂ Δ₂' : Context} {e : Expression} {T : DataType}
-        {_ : Context.WellFormed Γ₂'} {_ : Context.WellFormed Δ₂'}
-        {_ : PureDerivation Γ₁ Δ₁ e T} {_ : PureDerivation Γ₂ Δ₂ e T}
-        _ _ _ ih => ih)
-    (fun {Δ₁ Δ₂ : Context} {e : Expression} {T : DataType}
-        {_ : Context.WellFormed Δ₁} {_ : Context.WellFormed Δ₂}
-        (h : List.Perm Δ₁ Δ₂)
-        (dp₁ : PureDerivation [] Δ₁ e T) (dp₂ : PureDerivation [] Δ₂ e T)
-        (pq : PureEqv dp₁ dp₂) (ihpq : Prop) =>
-      ihpq ∧ (∀ τ : Valuation Δ₁,
-        pq.transport Valuation.nil τ = (Valuation.nil, τ.reorder h.symm)))
-    (fun {Δ₁ Δ₁' Δ₂ : Context} {e : Expression} {T : DataType}
-        {_ : Context.WellFormed Δ₁'}
-        {_ : MixedDerivation Δ₁ e T} {_ : MixedDerivation Δ₂ e T} _ _ ih => ih)
-    (fun {Δ₁ Δ₂ Δ₂' : Context} {e : Expression} {T : DataType}
-        {_ : Context.WellFormed Δ₂'}
-        {_ : MixedDerivation Δ₁ e T} {_ : MixedDerivation Δ₂ e T} _ _ ih => ih)
-    (fun {Δ Δ₀ Δ₁ Δ' Δ₀' Δ₁' e₀ e₁ T₀ T₁ _ _} hΔ h₀ h₁
-        {_ : MixedDerivation (Δ ++ Δ₀) e₀ T₀} {_ : MixedDerivation (Δ ++ Δ₁) e₁ T₁}
-        {_ : MixedDerivation (Δ' ++ Δ₀') e₀ T₀} {_ : MixedDerivation (Δ' ++ Δ₁') e₁ T₁}
-        r₀ r₁ ih₀ ih₁ =>
-      ih₀ ∧ ih₁ ∧
-        (∀ (a : Valuation Δ) (b : Valuation Δ₀),
-          r₀.transport (a.append b)
-            = (a.reorder hΔ.symm).append (b.reorder h₀.symm)) ∧
-        (∀ (a : Valuation Δ) (b : Valuation Δ₁),
-          r₁.transport (a.append b)
-            = (a.reorder hΔ.symm).append (b.reorder h₁.symm)))
-    (fun {Δ₀ Δ₁ Δ₀' Δ₁' e₀ e₁ T _ _} _ _
-        {_ : MixedDerivation Δ₀ e₀ T} {_ : MixedDerivation Δ₁ e₁ T}
-        {_ : MixedDerivation Δ₀' e₀ T} {_ : MixedDerivation Δ₁' e₁ T}
-        _ _ ih₀ ih₁ => ih₀ ∧ ih₁)
-    (fun {Δ Δ' : Context} {e : Expression} {f : Program} {T T' : DataType}
-        {_ _ : ProgramDerivation f (T ⇛ T')}
-        {_ : MixedDerivation Δ e T} {_ : MixedDerivation Δ' e T}
-        _ _ ih => ih)
-    (fun {Δ Δ₀ Δ₁ Δs Δ₀s Δ₁s : Context} {e₀ e₁ : Expression}
-        {T₀ T₁ : DataType}
-        {_ : Context.WellFormed ((Δs ++ Δ₀s) ++ Δ₁s)}
-        {_ : Context.WellFormed ((Δ ++ Δ₀) ++ Δ₁)}
-        {_ : Context.WellFormed (Δs ++ Δ₀s)}
-        {_ : Context.WellFormed (Δs ++ Δ₁s)}
-        {_ : PureDerivation [] (Δs ++ Δ₀s) e₀ T₀}
-        {_ : PureDerivation [] (Δs ++ Δ₁s) e₁ T₁}
-        hΔ h₀ h₁
-        {_ : MixedDerivation (Δ ++ Δ₀) e₀ T₀}
-        {_ : MixedDerivation (Δ ++ Δ₁) e₁ T₁}
-        r₀ r₁ ih₀ ih₁ =>
-      ih₀ ∧ ih₁ ∧
-        (∀ (a : Valuation Δs) (b : Valuation Δ₀s),
-          r₀.transport (a.append b)
-            = (a.reorder hΔ.symm).append (b.reorder h₀.symm)) ∧
-        (∀ (a : Valuation Δs) (b : Valuation Δ₁s),
-          r₁.transport (a.append b)
-            = (a.reorder hΔ.symm).append (b.reorder h₁.symm)))
-    (fun {Δd Δ : Context} {e : Expression} {f : Program} {T T' : DataType}
-        {_ : Context.WellFormed Δd}
-        {_ : PureDerivation [] Δd e T}
-        {_ : ProgramDerivation f (T ⇝ T')}
-        {_ : MixedDerivation Δ e T}
-        _ ih => ih)
-    (fun {_ _ _ _ _ _ _ _ _ _ _ _ _ _} => True)
-    (fun {Γ₁ Γ₁' Δ₁ Δ₁' _ _ _ _ hΓ hΓ' hΔ hΔ' _ _ Γⱼ₁ _ _ _ _ _
-          _ _ _ _ _ _} hp hb _ ihp ihb ihrt =>
-      ihp ∧ ihb ∧ ihrt ∧
-        (∀ (σ : Valuation (Γ₁ ++ Γ₁')) (τ : Valuation (Δ₁ ++ Δ₁'))
-            (σⱼ : Valuation Γⱼ₁),
-          hb.transport (σ.append σⱼ) τ
-            = ((σ.reorder (hΓ.append hΓ').symm).append
-                (σⱼ.reorder (hp.τPerm).symm),
-              τ.reorder (hΔ.append hΔ').symm)))
-    rb
+  shared_rec (BranchEqv.rec) => (rb)
 
-/-- Paper-faithful mixed amplitude uniqueness: equivalent proofs compute
-equal amplitudes at correspondingly transported valuations. -/
 def MixedUnique (n : Nat) : Prop :=
   ∀ {Δ₁ Δ₂ : Context} {e : Expression} {T : DataType}
     (d₁ : MixedDerivation Δ₁ e T) (d₂ : MixedDerivation Δ₂ e T),
@@ -1932,16 +1642,12 @@ theorem mixedUnique_step (pureIH : PureUniqueAt n) (ih : MixedUnique n) :
         simp only [MixedDerivation.depth] at hsum
         have m₁ := Nat.le_max_left d₀.depth d₁.depth
         have m₂ := Nat.le_max_right d₀.depth d₁.depth
-        have m₃ := Nat.le_max_left d₀'.depth d₁'.depth
-        have m₄ := Nat.le_max_right d₀'.depth d₁'.depth
-        omega
+        have m₃ := Nat.le_max_left d₀'.depth d₁'.depth; have m₄ := Nat.le_max_right d₀'.depth d₁'.depth; omega
       have hd₁ : d₁.depth + d₁'.depth ≤ n := by
         simp only [MixedDerivation.depth] at hsum
         have m₁ := Nat.le_max_left d₀.depth d₁.depth
         have m₂ := Nat.le_max_right d₀.depth d₁.depth
-        have m₃ := Nat.le_max_left d₀'.depth d₁'.depth
-        have m₄ := Nat.le_max_right d₀'.depth d₁'.depth
-        omega
+        have m₃ := Nat.le_max_left d₀'.depth d₁'.depth; have m₄ := Nat.le_max_right d₀'.depth d₁'.depth; omega
       have e₀ : ∀ (a a' : Value Ti),
           mixedAmplitude d₀ (Valuation.split (Γ := Δ₀) (Δ := Δ₁) τ).1
               (Valuation.split (Γ := Δ₀) (Δ := Δ₁) τ').1 a a'
@@ -2020,14 +1726,10 @@ theorem mixedUnique_step (pureIH : PureUniqueAt n) (ih : MixedUnique n) :
       intro τ τ' v v'
       have hd₀ : d₀.depth + d₀'.depth ≤ n := by
         simp only [MixedDerivation.depth] at hsum
-        have m₁ := Nat.le_max_left d₀.depth d₁.depth
-        have m₂ := Nat.le_max_left d₀'.depth d₁'.depth
-        omega
+        have m₁ := Nat.le_max_left d₀.depth d₁.depth; have m₂ := Nat.le_max_left d₀'.depth d₁'.depth; omega
       have hd₁ : d₁.depth + d₁'.depth ≤ n := by
         simp only [MixedDerivation.depth] at hsum
-        have m₁ := Nat.le_max_right d₀.depth d₁.depth
-        have m₂ := Nat.le_max_right d₀'.depth d₁'.depth
-        omega
+        have m₁ := Nat.le_max_right d₀.depth d₁.depth; have m₂ := Nat.le_max_right d₀'.depth d₁'.depth; omega
       have e₀ : ∀ (a a' : Value T₀),
           mixedAmplitude d₀ (Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ).1
               (Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ').1 a a'
@@ -2099,14 +1801,10 @@ theorem mixedUnique_step (pureIH : PureUniqueAt n) (ih : MixedUnique n) :
       intro τ τ' v v'
       have hd₀ : (MixedDerivation.hasTypeMix hW₀s dp₀).depth + d₀.depth ≤ n := by
         simp only [MixedDerivation.depth, PureDerivation.depth] at hsum ⊢
-        have m₁ := Nat.le_max_left dp₀.depth dp₁.depth
-        have m₂ := Nat.le_max_left d₀.depth d₁.depth
-        omega
+        have m₁ := Nat.le_max_left dp₀.depth dp₁.depth; have m₂ := Nat.le_max_left d₀.depth d₁.depth; omega
       have hd₁ : (MixedDerivation.hasTypeMix hW₁s dp₁).depth + d₁.depth ≤ n := by
         simp only [MixedDerivation.depth, PureDerivation.depth] at hsum ⊢
-        have m₁ := Nat.le_max_right dp₀.depth dp₁.depth
-        have m₂ := Nat.le_max_right d₀.depth d₁.depth
-        omega
+        have m₁ := Nat.le_max_right dp₀.depth dp₁.depth; have m₂ := Nat.le_max_right d₀.depth d₁.depth; omega
       have e₀ : ∀ (a a' : Value T₀),
           mixedAmplitude (.hasTypeMix hW₀s dp₀) (((Valuation.split (Γ := Δs ++ Δ₀s) (Δ := Δ₁s) τ).1.split (Γ := Δs) (Δ := Δ₀s)).1.append ((Valuation.split (Γ := Δs ++ Δ₀s) (Δ := Δ₁s) τ).1.split (Γ := Δs) (Δ := Δ₀s)).2)
             (((Valuation.split (Γ := Δs ++ Δ₀s) (Δ := Δ₁s) τ').1.split (Γ := Δs) (Δ := Δ₀s)).1.append ((Valuation.split (Γ := Δs ++ Δ₀s) (Δ := Δ₁s) τ').1.split (Γ := Δs) (Δ := Δ₀s)).2) a a'
@@ -2295,14 +1993,10 @@ theorem pureUnique_step {n : Nat} (mixedIH : MixedUnique n)
                 ((Valuation.split (Γ := Δ) (Δ := Δ₀) (Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ).1).1.reorder hΔ.symm).append ((Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ).2.reorder h₁.symm))))
       have hd₀ : d₀.depth + d₀'.depth ≤ n := by
         simp only [PureDerivation.depth] at hsum
-        have m₁ := Nat.le_max_left d₀.depth d₁.depth
-        have m₂ := Nat.le_max_left d₀'.depth d₁'.depth
-        omega
+        have m₁ := Nat.le_max_left d₀.depth d₁.depth; have m₂ := Nat.le_max_left d₀'.depth d₁'.depth; omega
       have hd₁ : d₁.depth + d₁'.depth ≤ n := by
         simp only [PureDerivation.depth] at hsum
-        have m₁ := Nat.le_max_right d₀.depth d₁.depth
-        have m₂ := Nat.le_max_right d₀'.depth d₁'.depth
-        omega
+        have m₁ := Nat.le_max_right d₀.depth d₁.depth; have m₂ := Nat.le_max_right d₀'.depth d₁'.depth; omega
       have e₀ : ∀ (a : Value T₀),
           pureAmplitude d₀ σ (Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ).1 a
           = pureAmplitude d₀' (σ.reorder hΓ.symm)
@@ -2357,14 +2051,10 @@ theorem pureUnique_step {n : Nat} (mixedIH : MixedUnique n)
                   (τ.reorder (hΔ.append hΔ').symm)).1)))
       have hdm : dMix₁.depth + dMix₂.depth ≤ n := by
         simp only [PureDerivation.depth] at hsum
-        have m₁ := Nat.le_max_left dMix₁.depth dB₁.depth
-        have m₂ := Nat.le_max_left dMix₂.depth dB₂.depth
-        omega
+        have m₁ := Nat.le_max_left dMix₁.depth dB₁.depth; have m₂ := Nat.le_max_left dMix₂.depth dB₂.depth; omega
       have hdb : dB₁.depth + dB₂.depth ≤ n := by
         simp only [PureDerivation.depth] at hsum
-        have m₁ := Nat.le_max_right dMix₁.depth dB₁.depth
-        have m₂ := Nat.le_max_right dMix₂.depth dB₂.depth
-        omega
+        have m₁ := Nat.le_max_right dMix₁.depth dB₁.depth; have m₂ := Nat.le_max_right dMix₂.depth dB₂.depth; omega
       have hprob : ∀ u : Value T,
           mixedAmplitude dMix₁
               ((Valuation.split (Γ := Γ₁) (Δ := Γ₁') σ).1.append
@@ -2398,9 +2088,7 @@ theorem pureUnique_step {n : Nat} (mixedIH : MixedUnique n)
             r.transport σ τ = (σ.reorder hΓ.symm, τ.reorder hΔ.symm)))
       have hde : de₁.depth + de₂.depth ≤ n := by
         simp only [PureDerivation.depth] at hsum
-        have m₁ := Nat.le_max_right df₁.depth de₁.depth
-        have m₂ := Nat.le_max_right df₂.depth de₂.depth
-        omega
+        have m₁ := Nat.le_max_right df₁.depth de₁.depth; have m₂ := Nat.le_max_right df₂.depth de₂.depth; omega
       simp only [pureAmplitude, PureEqv.transport]
       refine congrArg List.sum (List.map_congr_left fun w _ => ?_)
       rw [hprog, ih (by omega) hr σ τ w, hcomp σ τ]
@@ -2501,21 +2189,15 @@ theorem branchUnique_step {n : Nat} (pureIH : PureUniqueAt n)
         simp only [BranchDerivation.depth] at hsum
         have m₁ := Nat.le_max_left (max dPat₁.depth dBody₁.depth) b₁.depth
         have m₂ := Nat.le_max_left (max dPat₂.depth dBody₂.depth) b₂.depth
-        have m₃ := Nat.le_max_left dPat₁.depth dBody₁.depth
-        have m₄ := Nat.le_max_left dPat₂.depth dBody₂.depth
-        omega
+        have m₃ := Nat.le_max_left dPat₁.depth dBody₁.depth; have m₄ := Nat.le_max_left dPat₂.depth dBody₂.depth; omega
       have hbody : dBody₁.depth + dBody₂.depth ≤ n := by
         simp only [BranchDerivation.depth] at hsum
         have m₁ := Nat.le_max_left (max dPat₁.depth dBody₁.depth) b₁.depth
         have m₂ := Nat.le_max_left (max dPat₂.depth dBody₂.depth) b₂.depth
-        have m₃ := Nat.le_max_right dPat₁.depth dBody₁.depth
-        have m₄ := Nat.le_max_right dPat₂.depth dBody₂.depth
-        omega
+        have m₃ := Nat.le_max_right dPat₁.depth dBody₁.depth; have m₄ := Nat.le_max_right dPat₂.depth dBody₂.depth; omega
       have htail : b₁.depth + b₂.depth ≤ n := by
         simp only [BranchDerivation.depth] at hsum
-        have m₁ := Nat.le_max_right (max dPat₁.depth dBody₁.depth) b₁.depth
-        have m₂ := Nat.le_max_right (max dPat₂.depth dBody₂.depth) b₂.depth
-        omega
+        have m₁ := Nat.le_max_right (max dPat₁.depth dBody₁.depth) b₁.depth; have m₂ := Nat.le_max_right (max dPat₂.depth dBody₂.depth) b₂.depth; omega
       have hptr := PureEqv.transport_nil_eq hp
       have hndΓⱼ₂ : Γⱼ₂.Nodup :=
         List.Nodup.of_append_right
@@ -2696,14 +2378,10 @@ theorem progUnique_step {n : Nat} (pureIH : PureUniqueAt n)
             rq.transport Valuation.nil τ = (Valuation.nil, τ.reorder hΔ.symm)))
       have hdp : dp₁.depth + dp₂.depth ≤ n := by
         simp only [ProgramDerivation.depth] at hsum
-        have m₁ := Nat.le_max_left dp₁.depth dq₁.depth
-        have m₂ := Nat.le_max_left dp₂.depth dq₂.depth
-        omega
+        have m₁ := Nat.le_max_left dp₁.depth dq₁.depth; have m₂ := Nat.le_max_left dp₂.depth dq₂.depth; omega
       have hdq : dq₁.depth + dq₂.depth ≤ n := by
         simp only [ProgramDerivation.depth] at hsum
-        have m₁ := Nat.le_max_right dp₁.depth dq₁.depth
-        have m₂ := Nat.le_max_right dp₂.depth dq₂.depth
-        omega
+        have m₁ := Nat.le_max_right dp₁.depth dq₁.depth; have m₂ := Nat.le_max_right dp₂.depth dq₂.depth; omega
       have hnd₂ : Δ₂.Nodup :=
         List.Nodup.of_append_right
           (HasPureType.context_well_formed dp₂.toProp).nodup
@@ -2782,14 +2460,10 @@ theorem progUnique_step {n : Nat} (pureIH : PureUniqueAt n)
                 (τ.reorder hΔ.symm).append (τ₀.reorder hΔ₀.symm))))
       have hdp : dp₁.depth + dp₂.depth ≤ n := by
         simp only [ProgramDerivation.depth] at hsum
-        have m₁ := Nat.le_max_left dp₁.depth dm₁.depth
-        have m₂ := Nat.le_max_left dp₂.depth dm₂.depth
-        omega
+        have m₁ := Nat.le_max_left dp₁.depth dm₁.depth; have m₂ := Nat.le_max_left dp₂.depth dm₂.depth; omega
       have hdm : dm₁.depth + dm₂.depth ≤ n := by
         simp only [ProgramDerivation.depth] at hsum
-        have m₁ := Nat.le_max_right dp₁.depth dm₁.depth
-        have m₂ := Nat.le_max_right dp₂.depth dm₂.depth
-        omega
+        have m₁ := Nat.le_max_right dp₁.depth dm₁.depth; have m₂ := Nat.le_max_right dp₂.depth dm₂.depth; omega
       have hndΔ₂ : Δ₂.Nodup :=
         (HasMixedType.context_well_formed dm₂.toProp).nodup
       have hndΔ₀₂ : Δ₀₂.Nodup :=
