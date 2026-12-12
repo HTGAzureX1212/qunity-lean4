@@ -5,10 +5,25 @@ import Qunity.Typing.Context
 
 namespace Qunity
 
+/-!
+# Well-defined semantics of Qunity
+
+This file proves that Qunity's amplitude semantics is independent of the
+choice of typing derivation.  The equivalence relations `PureEqv`,
+`MixedEqv`, `BranchEqv`, and `ProgEqv` record the context decompositions and
+permutations chosen by the rules.  For each witness `r`, `transport` maps
+valuations from one side to the other, and `Shared` records that the
+transport respects the recorded decomposition.  The main theorems compare
+amplitudes at correspondingly transported valuations, by induction on the
+sum of the two derivations' depths.
+
+The final results are `pure_wellDefined`, `mixed_wellDefined`,
+`branch_wellDefined`, and `prog_wellDefined`.
+-/
+
 /-! ## Basic valuation lookup lemmas -/
 
-/-- Two valuations agree when they assign the same value to every `(x, S)`
-present in both of their contexts. -/
+/-- Looking up in an appended valuation, left part. -/
 theorem Valuation.lookup_append_left {Γ Δ : Context}
     (σ : Valuation Γ) (τ : Valuation Δ) :
     ∀ ⦃x : Variable⦄ ⦃S : DataType⦄, (x, S) ∈ Γ →
@@ -130,6 +145,7 @@ theorem Valuation.lookup_reorder {Γ Γ' : Context} :
   rw [option_some_get_eq (Valuation.lookup σ x S)
     (Valuation.lookup_isSome σ (h.symm.mem_iff.mpr h₁))]
 
+/-- Casting the context of a valuation along an equality preserves lookups. -/
 theorem Valuation.lookup_typeCast {Γ Γ' : Context}
     (τ : Valuation Γ) (h : Γ = Γ') (x : Variable) (S : DataType) :
     Valuation.lookup (h ▸ τ) x S = Valuation.lookup τ x S := by
@@ -144,6 +160,7 @@ theorem Valuation.lookup_append_assoc {Δ Δ₀ Δ₁ : Context}
       = Valuation.lookup τ x S :=
   Valuation.lookup_typeCast τ (List.append_assoc Δ Δ₀ Δ₁) x S
 
+/-- Recombining a three-way split preserves lookups outside the middle part. -/
 theorem Valuation.lookup_recombine_right {Δ Δ₀ Δ₁ : Context} :
     ∀ (τ : Valuation (Δ ++ (Δ₀ ++ Δ₁))) ⦃x : Variable⦄ ⦃S : DataType⦄,
       (x, S) ∈ Δ ++ Δ₁ → (x, S) ∉ Δ₀ →
@@ -167,10 +184,7 @@ theorem Valuation.lookup_recombine_right {Δ Δ₀ Δ₁ : Context} :
       lookup_split_right (split (Γ := Δ) (Δ := Δ₀ ++ Δ₁) τ).2 hm1 hnd,
       lookup_split_right τ (List.mem_append_right Δ₀ hm1) hx]
 
-/-- Agreement is preserved when the right part of each merged valuation is
-*replaced* by another valuation, provided the replacements answer lookups
-like the originals on their whole domains and the domains only grow.  This
-is the workhorse for the pair/try/app cases of the successor step. -/
+/-- A well-formed context has no duplicate variables. -/
 theorem Context.WellFormed.nodup {Γ : Context} (h : Γ.WellFormed) : Γ.Nodup := by
   induction h with
   | nil => simp
@@ -180,9 +194,8 @@ theorem Context.WellFormed.nodup {Γ : Context} (h : Γ.WellFormed) : Γ.Nodup :
       exact hx ((Context.mem_dom_iff_in_context _ _).mpr
         (List.mem_map_of_mem (f := Prod.fst) hm))
 
-/-- Combining two shared-prefix split equations into a permutation of the two
-full contexts.  The duplicate-freeness hypotheses are essential: without them
-the splits can overlap and the lengths need not agree. -/
+/-- The number of valuations of a context is the product of the numbers of
+values of its component types. -/
 theorem Valuation.enum_length : ∀ (Γ : Context),
     (Valuation.enum Γ).length =
       (Γ.map (fun p : Binding => (Value.enum p.2).length)).prod
@@ -241,9 +254,7 @@ theorem Valuation.ext {Γ : Context} (hnd : Γ.Nodup) {σ τ : Valuation Γ}
         exact this)
       rw [ht]
 
-/-- When contexts are permutation-related, pairwise agreement transports
-equality tests between valuations. This is the trace-test invariant needed by
-the `try` rule. -/
+/-- Splitting an appended valuation recovers the two summands. -/
 theorem Valuation.split_append {Γ Δ : Context} :
     ∀ (σ : Valuation Γ) (ρ : Valuation Δ),
       (σ.append ρ).split = (σ, ρ) := by
@@ -375,6 +386,7 @@ theorem Valuation.pair_second_split {Δ Δ₀ Δ₁ : Context}
 
 /-! ## Reorder roundtrip -/
 
+/-- Reordering back along the inverse permutation recovers the valuation. -/
 theorem Valuation.reorder_reorder {Γ Γ' : Context}
     (h : List.Perm Γ' Γ) (hnd : Γ.Nodup) (σ : Valuation Γ) :
     (σ.reorder h).reorder h.symm = σ := by
@@ -397,6 +409,8 @@ theorem Valuation.reorder_inj {Δ₁ Δ₂ : Context} (h : List.Perm Δ₁ Δ₂
 
 /-! ## Enumeration is perm-stable -/
 
+/-- Reordering the enumeration of `Δ₁` along a permutation yields a
+permutation of the enumeration of `Δ₂`. -/
 theorem Valuation.enum_map_reorder_perm {Δ₁ Δ₂ : Context}
     (h : List.Perm Δ₁ Δ₂) (hnd : Δ₂.Nodup) :
     List.Perm ((Valuation.enum Δ₁).map (fun τ => τ.reorder h.symm))
@@ -412,7 +426,16 @@ theorem Valuation.enum_map_reorder_perm {Δ₁ Δ₂ : Context}
     rw [List.length_map, Valuation.enum_length_perm h]
   exact (hsub.perm_of_length_le hlen).symm
 
+/-! ## Structural equivalence of derivations
+
+The three judgments are mutually recursive, so the equivalence relations are
+defined in one mutual block.  The relations live in `Type` because a witness
+carries the permutations and context decompositions chosen by the rules. -/
+
 mutual
+  /-- Equivalent pure proofs: the rule-chosen decompositions (`purePair`'s
+  context split, `ctrl`'s four-way split) correspond componentwise up to
+  permutation, and every sub-derivation carries its own equivalence witness. -/
   inductive PureEqv : {Γ₁ Δ₁ Γ₂ Δ₂ : Context} → {e₁ e₂ : Expression} →
       {T : DataType} → PureDerivation Γ₁ Δ₁ e₁ T → PureDerivation Γ₂ Δ₂ e₂ T →
       Type where
@@ -604,7 +627,7 @@ end
 
 /-- Single-motive induction principle over mixed equivalences.  The pure and
 branch cases of the combined mutual recursor are discharged here once and
-for all, so proofs by `induction r using MixedEqv.induct` see only the six
+for all, so proofs by `induction r using MixedEqv.induct` see only the eight
 mixed cases, with the constructor binder shapes. -/
 def MixedEqv.induct
     {motive : ∀ {Δ₁ Δ₂ : Context} {e : Expression} {T : DataType},
@@ -1313,9 +1336,9 @@ they are computed through the combined mutual recursor with all three
 motives set to the constant `Prop`: the cross-type recursion then appears
 as the recursor's own induction hypotheses, and every constructor binder
 (including the implicit context decompositions) can be named in the
-case functions.  The three entry points below apply the same case family
-through each type's recursor; the values agree because the case functions
-are identical. -/
+case functions.  The three entry points below pass the same handler family
+to their respective recursors; the values agree because the handler family
+is the same. -/
 
 /-- The shared handler family, applied through whichever of the three
 mutual recursors is being used.  All motives are the constant `Prop`, so the
@@ -1495,6 +1518,8 @@ def BranchEqv.Shared {Γ₁ Γ₁' Δ₁ Δ₁' Γ₂ Γ₂' Δ₂ Δ₂' : Cont
     (rb : BranchEqv hΓ hΓ' hΔ hΔ' b₁ b₂) : Prop :=
   shared_rec (BranchEqv.rec) => (rb)
 
+/-- Paper-faithful mixed amplitude uniqueness: equivalent mixed proofs
+compute equal amplitudes at correspondingly transported valuations. -/
 def MixedUnique (n : Nat) : Prop :=
   ∀ {Δ₁ Δ₂ : Context} {e : Expression} {T : DataType}
     (d₁ : MixedDerivation Δ₁ e T) (d₂ : MixedDerivation Δ₂ e T),
@@ -1533,24 +1558,22 @@ abbrev BranchUniqueAt (n : Nat) : Prop :=
               (BranchEqv.transport hΓ hΓ' hΔ hΔ' σ₁ τ₁).1
               (BranchEqv.transport hΓ hΓ' hΔ hΔ' σ₁ τ₁).2 v
 
+/-- Base case: every mixed derivation has positive depth, so the sum bound
+is impossible at budget zero. -/
 theorem mixedUnique_base : MixedUnique 0 := by
   intro Δ₁ Δ₂ e T d₁ d₂ hsum r hshared
   have h₁ : 0 < d₁.depth := by cases d₁ <;> simp [MixedDerivation.depth]
   have h₂ : 0 < d₂.depth := by cases d₂ <;> simp [MixedDerivation.depth]
   exact absurd hsum (by omega)
 
-/-- **Successor step** for paper-faithful mixed uniqueness.  Each rule of the
-equivalence gives one case.  The `mtry` case is the one the old
-arbitrary-context statement could not prove: the trace tests are taken
-along each side's own decomposition, and here the two decompositions
-correspond by construction, with `transport_inj` transferring the equality
-tests across the transport. -/
+/-- Conjugation distributes over a list sum. -/
 theorem List.star_sum {α : Type} [AddCommMonoid α] [StarAddMonoid α]
     (l : List α) : star l.sum = (l.map star).sum := by
   induction l with
   | nil => simp
   | cons a t ih => simp [ih]
 
+/-- A double sum of products factors as a product of sums. -/
 theorem List.sum_map_mul_sum_map_aux {α : Type} (l₁ l₂ : List α)
     (f g : α → ℂ) :
     ((l₁.map fun a => ((l₂.map fun b => f a * g b).sum)).sum)
@@ -1562,6 +1585,7 @@ theorem List.sum_map_mul_sum_map_aux {α : Type} (l₁ l₂ : List α)
       rw [ih, List.sum_map_mul_left]
       ring
 
+/-- `(∑ f) * conj (∑ g)` written as a double sum. -/
 theorem List.sum_mul_star_sum {α : Type} (l : List α) (f g : α → ℂ) :
     (l.map f).sum * star ((l.map g).sum)
       = (l.map fun a => (l.map fun b => f a * star (g b)).sum).sum := by
@@ -1570,6 +1594,11 @@ theorem List.sum_mul_star_sum {α : Type} (l : List α) (f g : α → ℂ) :
     = (l.map fun a => (l.map fun b => f a * star (g b)).sum).sum
   rw [← List.sum_map_mul_sum_map_aux l l f (fun b => star (g b))]
 
+/-- **Successor step** for paper-faithful mixed uniqueness.  Each constructor
+of the equivalence gives one case.  The `mtry` case is where the recorded
+decomposition matters: the trace tests are taken along each side's own
+decomposition, and here the two decompositions correspond by construction,
+with `transport_inj` transferring the equality tests across the transport. -/
 theorem mixedUnique_step (pureIH : PureUniqueAt n) (ih : MixedUnique n) :
     MixedUnique (n + 1) := by
   intro Δ₁ Δ₂ e T d₁ d₂ hsum r hshared
@@ -1933,10 +1962,10 @@ theorem pureUnique_base : PureUniqueAt 0 := by
       omega
 
 /-- **Successor step** for pure uniqueness.  The `ctrl` arm is where the
-refinement pays off: the recorded mixed equivalence transports the control
-valuation exactly as the `Shared` condition prescribes, and the branch
-equivalence applies at the frame reorder; the `purePair` arm mirrors the
-mixed pair arm, with the reassociation handled by the same
+recorded decomposition pays off: the mixed equivalence transports the
+control valuation exactly as the `Shared` condition prescribes, and the
+branch equivalence applies at the frame reorder; the `purePair` arm mirrors
+the mixed pair arm, with the reassociation handled by the same
 `pair_first_split`/`pair_second_split` lemmas. -/
 theorem pureUnique_step {n : Nat} (mixedIH : MixedUnique n)
     (branchIH : BranchUniqueAt n) : PureUniqueAt (n + 1) := by
@@ -2121,7 +2150,7 @@ theorem pureUnique_step {n : Nat} (mixedIH : MixedUnique n)
       exact ih hinner hshared σ τ v
 
 
-/-! ## The strengthened uniqueness statement -/
+/-! ## Enumeration reindexing and branch uniqueness -/
 
 /-- Reindex a sum over `Valuation.enum` along a permutation of contexts.
 
@@ -2260,8 +2289,18 @@ theorem branchUnique_step {n : Nat} (pureIH : PureUniqueAt n)
       rw [hhead, htailEq]
 
 
-/-- The classical contexts a program derivation ranges over.  Agreement of
-this pair is the side condition of the `prog` field. -/
+/-- Equivalent program proofs: same program and type.  The context
+decompositions chosen by the rules (`coherentAbs`/`rphase` record one
+context, `channelAbs` records a two-way split) are related by recorded
+permutations, and the pure/mixed/program sub-proofs carry their own
+equivalences.
+
+The paper's Appendix G also claims a cross case, T-Channel vs T-MixedAbs.
+Under the paper's own `Δ₀`-generalized T-MixedAbs rule that cross identity
+is false: for `λ(z ⊗ w) ↦ (x ⊗ y)`, the channel-of-coherent proof composes
+the input dyad while the channel-abs proof measures the `Δ₀` part, so the
+amplitudes differ by the resulting trace factor.  The relation below
+therefore contains only the same-rule cases. -/
 inductive ProgEqv : {f : Program} → {F : ProgramType} →
     ProgramDerivation f F → ProgramDerivation f F → Type where
   | gate {θ φ ρ : RealConstant} :
@@ -2541,9 +2580,9 @@ theorem progUnique_step {n : Nat} (pureIH : PureUniqueAt n)
 
 /-! ## The combined induction and the main theorem -/
 
-/-- Everything the successor steps need, at depth budget `n`: the three
+/-- Everything the successor steps need, at depth budget `n`: the four
 uniqueness statements, mutually closed by `pureUnique_step`,
-`mixedUnique_step`, and `branchUnique_step`. -/
+`mixedUnique_step`, `branchUnique_step`, and `progUnique_step`. -/
 structure WDUpTo (n : Nat) : Prop where
   pure : PureUniqueAt n
   mixed : MixedUnique n
@@ -2562,7 +2601,7 @@ theorem wd_step {n : Nat} (h : WDUpTo n) : WDUpTo (n + 1) where
   branch := branchUnique_step h.pure h.branch
   prog := progUnique_step h.pure h.mixed
 
-/-- **Well-definedness by induction on derivation depth**: the three
+/-- **Well-definedness by induction on derivation depth**: the four
 successor steps close mutually, so the conjunction holds at every budget. -/
 theorem wd_all (n : Nat) : WDUpTo n := by
   induction n with
