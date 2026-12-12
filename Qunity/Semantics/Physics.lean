@@ -5247,4 +5247,86 @@ theorem ctrl_branch_disjoint
 
 end PureDerivation
 
+/-! ### Hygiene is inherited by branch bodies -/
+
+namespace BranchDerivation
+def branchNames {Γ Γ' Δ Δ' : Context} {l : List ((Expression × Expression) × Context)}
+    {T T' : DataType} (dB : BranchDerivation Γ Γ' Δ Δ' l T T') : Finset Variable :=
+  dB.branchNamesList.toFinset
+end BranchDerivation
+
+def BranchDerivation.HygienicBodies {Γ Γ' Δ Δ' : Context}
+    {l : List ((Expression × Expression) × Context)} {T T' : DataType} :
+    BranchDerivation Γ Γ' Δ Δ' l T T' → Prop
+  | .nil .. => True
+  | .cons (Γⱼ := Γⱼ) _ dBody b' =>
+      PureDerivation.Hygienic dBody ∧ BranchDerivation.HygienicBodies b'
+
+theorem BranchDerivation.hygienicBodies {Γ Γ' Δ Δ' : Context}
+    {l : List ((Expression × Expression) × Context)} {T T' : DataType}
+    (dB : BranchDerivation Γ Γ' Δ Δ' l T T')
+    (hnd : dB.branchNamesList.Nodup)
+    (hdisj : Disjoint dB.branchNames (Context.dom (Γ ++ Γ') ∪ Context.dom (Δ ++ Δ'))) :
+    dB.HygienicBodies := by
+  suffices h : ∀ n, ∀ {Γ Γ' Δ Δ' : Context} {l : List ((Expression × Expression) × Context)}
+      {T T' : DataType} (dB : BranchDerivation Γ Γ' Δ Δ' l T T'), dB.depth ≤ n →
+      dB.branchNamesList.Nodup →
+      Disjoint dB.branchNames (Context.dom (Γ ++ Γ') ∪ Context.dom (Δ ++ Δ')) →
+      dB.HygienicBodies by
+    exact h dB.depth dB (le_refl _) hnd hdisj
+  intro n
+  induction n with
+  | zero =>
+      intro Γ Γ' Δ Δ' l T T' dB hd hnd hdisj
+      cases dB with
+      | nil => trivial
+      | cons _ _ _ => simp only [BranchDerivation.depth] at hd; omega
+  | succ n ih =>
+      intro Γ Γ' Δ Δ' l T T' dB hd hnd hdisj
+      cases dB with
+      | nil => trivial
+      | cons dPat dBody b' =>
+          rename_i Γⱼ eⱼ eⱼ' l'
+          simp only [BranchDerivation.depth] at hd
+          have hun : (BranchDerivation.cons dPat dBody b').branchNamesList =
+              ((Γⱼ.map Prod.fst) ++ dBody.branchNamesList) ++ b'.branchNamesList := rfl
+          rw [hun] at hnd
+          have hp := List.nodup_append.mp hnd
+          have hi := List.nodup_append.mp hp.1
+          refine ⟨?_, ?_⟩
+          · constructor
+            · exact hi.2.1
+            · have hsub : dBody.branchNames ⊆
+                  (BranchDerivation.cons dPat dBody b').branchNames := by
+                intro y hy
+                simp only [PureDerivation.branchNames, BranchDerivation.branchNames, List.mem_toFinset] at hy ⊢
+                rw [hun]
+                exact List.mem_append_left _ (List.mem_append_right _ hy)
+              have hd_amb : Disjoint dBody.branchNames
+                  (Context.dom (Γ ++ Γ') ∪ Context.dom (Δ ++ Δ')) :=
+                hdisj.mono_left hsub
+              have hd_branch : Disjoint dBody.branchNames (Context.dom Γⱼ) := by
+                rw [Finset.disjoint_left]
+                intro y hy1 hy2
+                rw [Context.mem_dom_iff_in_context] at hy2
+                simp only [PureDerivation.branchNames, List.mem_toFinset] at hy1
+                exact (hi.2.2 y hy2 y hy1) rfl
+              rw [Context.dom_append (Γ ++ Γ') Γⱼ, Finset.disjoint_left]
+              intro y hy hy2
+              rw [Finset.mem_union] at hy2
+              rcases hy2 with hy2 | hy2
+              · rw [Finset.mem_union] at hy2
+                rcases hy2 with hy2 | hy2
+                · exact (Finset.disjoint_left.mp hd_amb) hy (Finset.mem_union_left _ hy2)
+                · exact (Finset.disjoint_left.mp hd_branch) hy hy2
+              · exact (Finset.disjoint_left.mp hd_amb) hy (Finset.mem_union_right _ hy2)
+          · apply ih b' (by omega) hp.2.1 _
+            have hsub : b'.branchNames ⊆
+                (BranchDerivation.cons dPat dBody b').branchNames := by
+              intro y hy
+              simp only [BranchDerivation.branchNames, List.mem_toFinset] at hy ⊢
+              rw [hun]
+              exact List.mem_append_right _ hy
+            exact hdisj.mono_left hsub
+
 end Qunity
