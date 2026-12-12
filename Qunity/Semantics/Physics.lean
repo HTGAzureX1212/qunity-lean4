@@ -5329,4 +5329,180 @@ theorem BranchDerivation.hygienicBodies {Γ Γ' Δ Δ' : Context}
               exact List.mem_append_right _ hy
             exact hdisj.mono_left hsub
 
+/-! ## Free variables lie in the context or in branch-local names -/
+
+/-! For a pure/mixed/branch derivation, every free variable of its expression is
+either in the ambient (classical or quantum) context or is one of the
+branch-local names.  Under hygiene the latter is disjoint from the ambient
+context, so a free ambient variable is genuinely in the context — the fact the
+erasure support proof needs at the `pair` step. -/
+
+namespace MixedDerivation
+def branchNames {Δ : Context} {e : Expression} {T : DataType}
+    (d : MixedDerivation Δ e T) : Finset Variable := d.branchNamesList.toFinset
+end MixedDerivation
+
+def FVUpTo (n : Nat) : Prop :=
+  (∀ {Γ Δ : Context} {e : Expression} {T : DataType} (d : PureDerivation Γ Δ e T),
+      d.depth ≤ n → FreeVariables e ⊆ Context.dom Γ ∪ Context.dom Δ ∪ d.branchNames) ∧
+  (∀ {Δ : Context} {e : Expression} {T : DataType} (d : MixedDerivation Δ e T),
+      d.depth ≤ n → FreeVariables e ⊆ Context.dom Δ ∪ d.branchNames) ∧
+  (∀ {Γ Γ' Δ Δ' : Context} {l : List ((Expression × Expression) × Context)}
+      {T T' : DataType} (dB : BranchDerivation Γ Γ' Δ Δ' l T T'),
+      dB.depth ≤ n →
+      FreeVariablesBranches (l.map Prod.fst) ⊆
+        Context.dom (Γ ++ Γ') ∪ Context.dom (Δ ++ Δ') ∪ dB.branchNames)
+
+theorem fvUpTo_base : FVUpTo 0 := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro Γ Δ e T d hd
+    cases d with
+    | hasTypeUnit _ => rw [FreeVariables.eq_1]; exact Finset.empty_subset _
+    | hasTypeCVar h =>
+        intro y hy; rw [FreeVariables.eq_2] at hy
+        simp only [Finset.mem_singleton] at hy; subst hy
+        simp [PureDerivation.branchNames, PureDerivation.branchNamesList, Context.dom]
+    | hasTypeQVar h hx =>
+        intro y hy; rw [FreeVariables.eq_2] at hy
+        simp only [Finset.mem_singleton] at hy; subst hy
+        simp [PureDerivation.branchNames, PureDerivation.branchNamesList, Context.dom]
+    | hasTypePurePair _ _ _ _ => simp only [PureDerivation.depth] at hd; omega
+    | hasTypeCtrl _ _ _ _ _ _ _ _ _ _ _ _ _ => simp only [PureDerivation.depth] at hd; omega
+    | hasTypePureApp _ _ => simp only [PureDerivation.depth] at hd; omega
+    | hasTypePurePerm _ _ _ _ _ => simp only [PureDerivation.depth] at hd; omega
+  · intro Δ e T d hd
+    cases d <;> simp only [MixedDerivation.depth] at hd <;> omega
+  · intro Γ Γ' Δ Δ' l T T' dB hd
+    cases dB with
+    | nil => rw [List.map_nil, FreeVariablesBranches]; exact Finset.empty_subset _
+    | cons _ _ _ => simp only [BranchDerivation.depth] at hd; omega
+
+
+theorem pure_fv_step {n : Nat} (ih : FVUpTo n) :
+    ∀ {Γ Δ : Context} {e : Expression} {T : DataType} (d : PureDerivation Γ Δ e T),
+      d.depth ≤ n + 1 → FreeVariables e ⊆ Context.dom Γ ∪ Context.dom Δ ∪ d.branchNames := by
+  intro Γ Δ e T d hd
+  cases d with
+  | hasTypeUnit _ => rw [FreeVariables.eq_1]; exact Finset.empty_subset _
+  | hasTypeCVar h =>
+      intro y hy; rw [FreeVariables.eq_2] at hy
+      simp only [Finset.mem_singleton] at hy; subst hy
+      simp [PureDerivation.branchNames, PureDerivation.branchNamesList, Context.dom]
+  | hasTypeQVar h hx =>
+      intro y hy; rw [FreeVariables.eq_2] at hy
+      simp only [Finset.mem_singleton] at hy; subst hy
+      simp [PureDerivation.branchNames, PureDerivation.branchNamesList, Context.dom]
+  | hasTypePurePair hΓ hΔ d₀ d₁ =>
+      simp only [PureDerivation.depth] at hd
+      intro y hy
+      simp only [FreeVariables, Finset.mem_union] at hy
+      simp only [PureDerivation.branchNames, PureDerivation.branchNamesList, List.toFinset_append,
+        Context.dom_append, Finset.mem_union]
+      rcases hy with hy | hy
+      · have h := ih.1 d₀ (by omega) hy
+        simp only [Finset.mem_union, Context.dom_append] at h
+        tauto
+      · have h := ih.1 d₁ (by omega) hy
+        simp only [Finset.mem_union, Context.dom_append] at h
+        tauto
+  | hasTypeCtrl _ _ _ _ l _ _ _ _ dMix _ dB _ =>
+      simp only [PureDerivation.depth] at hd
+      intro y hy
+      simp only [FreeVariables, Finset.mem_union] at hy
+      simp only [PureDerivation.branchNames, PureDerivation.branchNamesList, List.toFinset_append,
+        Context.dom_append, Finset.mem_union]
+      rcases hy with hy | hy
+      · have h := ih.2.1 dMix (by omega) hy
+        simp only [MixedDerivation.branchNames, Finset.mem_union, Context.dom_append] at h
+        tauto
+      · have h := ih.2.2 dB (by omega) hy
+        simp only [BranchDerivation.branchNames, Finset.mem_union, Context.dom_append] at h
+        tauto
+  | hasTypePureApp hf de =>
+      simp only [PureDerivation.depth] at hd
+      simpa [Expression.apply, FreeVariables, PureDerivation.branchNames, PureDerivation.branchNamesList] using
+        ih.1 de (by omega)
+  | hasTypePurePerm hΓ' hΔ' d hPermΓ hPermΔ =>
+      simp only [PureDerivation.depth] at hd
+      simp only [PureDerivation.branchNames, PureDerivation.branchNamesList]
+      rw [← Context.permutation_preserves_dom hPermΓ,
+        ← Context.permutation_preserves_dom hPermΔ]
+      exact ih.1 d (by omega)
+
+
+theorem mixed_fv_step {n : Nat} (ih : FVUpTo n) :
+    ∀ {Δ : Context} {e : Expression} {T : DataType} (d : MixedDerivation Δ e T),
+      d.depth ≤ n + 1 → FreeVariables e ⊆ Context.dom Δ ∪ d.branchNames := by
+  intro Δ e T d hd
+  cases d with
+  | hasTypeMix hΔ dp =>
+      simp only [MixedDerivation.depth] at hd
+      simpa [MixedDerivation.branchNames, MixedDerivation.branchNamesList,
+          PureDerivation.branchNames, PureDerivation.branchNamesList, Context.dom]
+        using ih.1 dp (by omega)
+  | hasMixedTypePerm hΔ' d hperm =>
+      simp only [MixedDerivation.depth] at hd
+      simp only [MixedDerivation.branchNames, MixedDerivation.branchNamesList]
+      rw [← Context.permutation_preserves_dom hperm]
+      exact ih.2.1 d (by omega)
+  | hasMixedTypePair hΔ d₀ d₁ =>
+      simp only [MixedDerivation.depth] at hd
+      intro y hy
+      simp only [FreeVariables, Finset.mem_union] at hy
+      simp only [MixedDerivation.branchNames, MixedDerivation.branchNamesList,
+        List.toFinset_append, Context.dom_append, Finset.mem_union]
+      rcases hy with hy | hy
+      · have h := ih.2.1 d₀ (by omega) hy
+        simp only [Finset.mem_union, Context.dom_append] at h; tauto
+      · have h := ih.2.1 d₁ (by omega) hy
+        simp only [Finset.mem_union, Context.dom_append] at h; tauto
+  | hasTypeTry hΔ d₀ d₁ =>
+      simp only [MixedDerivation.depth] at hd
+      intro y hy
+      simp only [FreeVariables, Finset.mem_union] at hy
+      simp only [MixedDerivation.branchNames, MixedDerivation.branchNamesList,
+        List.toFinset_append, Context.dom_append, Finset.mem_union]
+      rcases hy with hy | hy
+      · have h := ih.2.1 d₀ (by omega) hy
+        simp only [Finset.mem_union, Context.dom_append] at h; tauto
+      · have h := ih.2.1 d₁ (by omega) hy
+        simp only [Finset.mem_union, Context.dom_append] at h; tauto
+  | hasMixedTypeApp df de =>
+      simp only [MixedDerivation.depth] at hd
+      intro y hy
+      simp only [Expression.apply, FreeVariables, Finset.mem_union] at hy
+      simp only [MixedDerivation.branchNames, MixedDerivation.branchNamesList,
+        List.toFinset_append, Finset.mem_union]
+      have h := ih.2.1 de (by omega) hy
+      simp only [Finset.mem_union, Context.dom_append] at h; tauto
+
+theorem branch_fv_step {n : Nat} (ih : FVUpTo n) :
+    ∀ {Γ Γ' Δ Δ' : Context} {l : List ((Expression × Expression) × Context)}
+      {T T' : DataType} (dB : BranchDerivation Γ Γ' Δ Δ' l T T'), dB.depth ≤ n + 1 →
+      FreeVariablesBranches (l.map Prod.fst) ⊆
+        Context.dom (Γ ++ Γ') ∪ Context.dom (Δ ++ Δ') ∪ dB.branchNames := by
+  intro Γ Γ' Δ Δ' l T T' dB hd
+  cases dB with
+  | nil => rw [List.map_nil, FreeVariablesBranches]; exact Finset.empty_subset _
+  | cons dPat dBody b' =>
+      rename_i Γⱼ eⱼ eⱼ' l'
+      simp only [BranchDerivation.depth] at hd
+      intro y hy
+      simp only [List.map_cons, FreeVariablesBranches, Finset.mem_union] at hy
+      simp only [BranchDerivation.branchNames, BranchDerivation.branchNamesList,
+        List.toFinset_append, Context.dom_append, Finset.mem_union]
+      rcases hy with (hy | hy) | hy
+      · have h := ih.1 dPat (by omega) hy
+        simp only [Finset.mem_union, Context.dom_append] at h; tauto
+      · have h := ih.1 dBody (by omega) hy
+        simp only [Finset.mem_union, Context.dom_append] at h; tauto
+      · have h := ih.2.2 b' (by omega) hy
+        simp only [BranchDerivation.branchNames, Finset.mem_union, Context.dom_append] at h
+        tauto
+
+theorem fvUpTo_all (n : Nat) : FVUpTo n := by
+  induction n with
+  | zero => exact fvUpTo_base
+  | succ n ih => exact ⟨pure_fv_step ih, mixed_fv_step ih, branch_fv_step ih⟩
+
 end Qunity
