@@ -5571,4 +5571,57 @@ theorem supp_var (x : Variable) (T : DataType) (n : Nat) :
           have hres := ih d' (by omega) hx' (Valuation.reorder hpΓ σ) (Valuation.reorder hpΔ τ) v hv
           rwa [Valuation.lookup_reorder hpΔ τ hx' hx] at hres
 
+theorem gphase_unwrap_relax (n : Nat) :
+    ∀ {x : Variable} {Tx T' : DataType} {Γc Γq : Context} {e : Expression} {γ : RealConstant}
+      (d : PureDerivation Γc Γq (e ▹ gphase T' γ) T')
+      (σ : Valuation Γc) (τ : Valuation Γq) (hx : (x, Tx) ∈ Γq), d.depth ≤ n →
+      ∃ (Γc' Γq' : Context) (de : PureDerivation Γc' Γq' e T')
+        (σ' : Valuation Γc') (τ' : Valuation Γq'),
+        (x, Tx) ∈ Γq' ∧ τ'.lookup x Tx = τ.lookup x Tx ∧
+        ∀ v, pureAmplitude d σ τ v = phase γ * pureAmplitude de σ' τ' v := by
+  induction n with
+  | zero =>
+      intro x Tx T' Γc Γq e γ d σ τ hx hd
+      cases d with
+      | hasTypePureApp df de => cases df <;> simp only [PureDerivation.depth] at hd <;> omega
+      | hasTypePurePerm hw1 hw2 d' hp1 hp2 => simp only [PureDerivation.depth] at hd; omega
+  | succ n ih =>
+      intro x Tx T' Γc Γq e γ d σ τ hx hd
+      cases d with
+      | hasTypePureApp df de =>
+          cases df with
+          | hasTypeRphase dp =>
+              exact ⟨Γc, Γq, de, σ, τ, hx, rfl, fun v => gphase_appAmplitude dp de σ τ v⟩
+      | hasTypePurePerm hw1 hw2 d' hp1 hp2 =>
+          simp only [PureDerivation.depth] at hd
+          have hx' : (x, Tx) ∈ _ := hp2.symm.mem_iff.mp hx
+          obtain ⟨Γc', Γq', de, σ', τ', hx'', hlook, hamp⟩ :=
+            ih d' (Valuation.reorder hp1 σ) (Valuation.reorder hp2 τ) hx' (by omega)
+          refine ⟨Γc', Γq', de, σ', τ', hx'', ?_, fun v => ?_⟩
+          · rw [hlook, Valuation.lookup_reorder hp2 τ hx' hx]
+          · rw [pureAmplitude.eq_7]; exact hamp v
+
+theorem supp_gphase {x : Variable} {Tx : DataType} {T : DataType}
+    {l1 l2 : List Expression} {e0 : Expression} {γ : RealConstant}
+    (proj : Value T → Value Tx)
+    (hprem : ∀ (e : Expression), e ∈ l1 ++ e0 :: l2 →
+      ∀ {Γc Γq : Context} (d : PureDerivation Γc Γq e T) (_hx : (x, Tx) ∈ Γq),
+        Supp d x Tx proj) :
+    ∀ (e : Expression), e ∈ l1 ++ (e0 ▹ gphase T γ) :: l2 →
+      ∀ {Γc Γq : Context} (d : PureDerivation Γc Γq e T) (_hx : (x, Tx) ∈ Γq),
+        Supp d x Tx proj := by
+  intro e he Γc Γq d hx
+  simp only [List.mem_append, List.mem_cons] at he
+  rcases he with he | rfl | he
+  · exact hprem e (List.mem_append_left _ he) d hx
+  · intro σ τ v hv
+    obtain ⟨Γc', Γq', de, σ', τ', hx', hlook, hamp⟩ :=
+      gphase_unwrap_relax d.depth d σ τ hx (le_refl _)
+    have hde : pureAmplitude de σ' τ' v ≠ 0 := by
+      intro h0; apply hv; rw [hamp v, h0, mul_zero]
+    have hres := hprem e0 (List.mem_append_right _ (List.mem_cons_self)) de hx' σ' τ' v hde
+    rw [hlook] at hres
+    exact hres
+  · exact hprem e (List.mem_append_right _ (List.mem_cons_of_mem _ he)) d hx
+
 end Qunity
