@@ -5644,4 +5644,29 @@ theorem Context.WellFormed.binding_unique {Γ : Context} (h : Context.WellFormed
   · subst heq; exact hpair (hiS.symm.trans hjT)
   · exact (h j i (by simpa using hj) (by simpa using hi) hgt) (hmj.trans hmi.symm)
 
+theorem pureAmplitude_pair_split {Γc Δ Δ₀ Δ₁ : Context} {a b : Expression} {T₀ T₁ : DataType}
+    (hΓ : Context.WellFormed Γc) (hΔ : Context.WellFormed (Δ ++ Δ₀ ++ Δ₁))
+    (d₀ : PureDerivation Γc (Δ ++ Δ₀) a T₀) (d₁ : PureDerivation Γc (Δ ++ Δ₁) b T₁)
+    (σ : Valuation Γc) (τ : Valuation ((Δ ++ Δ₀) ++ Δ₁))
+    (v0 : Value T₀) (v1 : Value T₁) :
+    pureAmplitude (.hasTypePurePair (Δ := Δ) (Δ₀ := Δ₀) (Δ₁ := Δ₁) hΓ hΔ d₀ d₁) σ τ (Value.pair v0 v1)
+      = pureAmplitude d₀ σ (Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ).1 v0 *
+        pureAmplitude d₁ σ (((Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ).1.split
+          (Γ := Δ) (Δ := Δ₀)).1.append (Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ).2) v1 := by
+  simp only [pureAmplitude.eq_5, Value.unpair]
+  rw [show (Valuation.split (Γ := Δ) (Δ := Δ₀ ++ Δ₁)
+        (List.append_assoc Δ Δ₀ Δ₁ ▸ τ)).1.append
+      (Valuation.split (Γ := Δ₀) (Δ := Δ₁)
+        (Valuation.split (Γ := Δ) (Δ := Δ₀ ++ Δ₁)
+          (List.append_assoc Δ Δ₀ Δ₁ ▸ τ)).2).1
+      = (Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ).1 from Valuation.pair_first_split hΔ τ]
+  rw [show (Valuation.split (Γ := Δ) (Δ := Δ₀ ++ Δ₁)
+        (List.append_assoc Δ Δ₀ Δ₁ ▸ τ)).1.append
+      (Valuation.split (Γ := Δ₀) (Δ := Δ₁)
+        (Valuation.split (Γ := Δ) (Δ := Δ₀ ++ Δ₁)
+          (List.append_assoc Δ Δ₀ Δ₁ ▸ τ)).2).2
+      = ((Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ).1.split
+          (Γ := Δ) (Δ := Δ₀)).1.append
+        (Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ).2 from Valuation.pair_second_split hΔ τ]
+
 end Qunity
