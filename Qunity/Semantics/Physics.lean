@@ -4911,4 +4911,29 @@ theorem Erases.shape {x : Variable} {T : DataType} {bs : List Expression}
       obtain ⟨p, hp, rfl⟩ := he0
       exact ErasesShape.pair1 (ih p.2 (List.mem_map.mpr ⟨p, hp, rfl⟩))
 
+/-- Each `snd` of a branch pair is a free-variable subset of the branch list. -/
+theorem FreeVariables_subset_branches :
+    ∀ {l : List (Expression × Expression)} {b : Expression}, b ∈ l.map Prod.snd →
+      FreeVariables b ⊆ FreeVariablesBranches l
+  | [], _, hb => by simp at hb
+  | (p :: ps), b, hb => by
+      simp only [List.map_cons, List.mem_cons] at hb
+      rcases hb with rfl | hb
+      · intro y hy
+        simp only [FreeVariablesBranches, Finset.mem_union]
+        exact Or.inl (Or.inr hy)
+      · intro y hy
+        simp only [FreeVariablesBranches, Finset.mem_union]
+        exact Or.inr (FreeVariables_subset_branches hb hy)
+
+/-- A body expression's free variables inject into the free variables of the
+whole `ctrl` expression. -/
+theorem FreeVariables_subset_ctrl {e : Expression} {T : DataType}
+    {l : List (Expression × Expression)} {T' : DataType} {b : Expression}
+    (hb : b ∈ l.map Prod.snd) :
+    FreeVariables b ⊆ FreeVariables (Expression.coherentControl e T l T') := by
+  intro y hy
+  simp only [FreeVariables, Finset.mem_union]
+  exact Or.inr (FreeVariables_subset_branches hb hy)
+
 end Qunity
