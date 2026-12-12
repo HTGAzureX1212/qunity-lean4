@@ -5575,29 +5575,36 @@ theorem gphase_unwrap_relax (n : Nat) :
     ∀ {x : Variable} {Tx T' : DataType} {Γc Γq : Context} {e : Expression} {γ : RealConstant}
       (d : PureDerivation Γc Γq (e ▹ gphase T' γ) T')
       (σ : Valuation Γc) (τ : Valuation Γq) (hx : (x, Tx) ∈ Γq), d.depth ≤ n →
+      d.Hygienic →
       ∃ (Γc' Γq' : Context) (de : PureDerivation Γc' Γq' e T')
         (σ' : Valuation Γc') (τ' : Valuation Γq'),
-        (x, Tx) ∈ Γq' ∧ τ'.lookup x Tx = τ.lookup x Tx ∧
+        (x, Tx) ∈ Γq' ∧ τ'.lookup x Tx = τ.lookup x Tx ∧ de.Hygienic ∧
         ∀ v, pureAmplitude d σ τ v = phase γ * pureAmplitude de σ' τ' v := by
   induction n with
   | zero =>
-      intro x Tx T' Γc Γq e γ d σ τ hx hd
+      intro x Tx T' Γc Γq e γ d σ τ hx hd hh
       cases d with
       | hasTypePureApp df de => cases df <;> simp only [PureDerivation.depth] at hd <;> omega
       | hasTypePurePerm hw1 hw2 d' hp1 hp2 => simp only [PureDerivation.depth] at hd; omega
   | succ n ih =>
-      intro x Tx T' Γc Γq e γ d σ τ hx hd
+      intro x Tx T' Γc Γq e γ d σ τ hx hd hh
       cases d with
       | hasTypePureApp df de =>
           cases df with
           | hasTypeRphase dp =>
-              exact ⟨Γc, Γq, de, σ, τ, hx, rfl, fun v => gphase_appAmplitude dp de σ τ v⟩
+              exact ⟨Γc, Γq, de, σ, τ, hx, rfl, hh, fun v => gphase_appAmplitude dp de σ τ v⟩
       | hasTypePurePerm hw1 hw2 d' hp1 hp2 =>
           simp only [PureDerivation.depth] at hd
           have hx' : (x, Tx) ∈ _ := hp2.symm.mem_iff.mp hx
-          obtain ⟨Γc', Γq', de, σ', τ', hx'', hlook, hamp⟩ :=
-            ih d' (Valuation.reorder hp1 σ) (Valuation.reorder hp2 τ) hx' (by omega)
-          refine ⟨Γc', Γq', de, σ', τ', hx'', ?_, fun v => ?_⟩
+          have hh' : d'.Hygienic := by
+            obtain ⟨hnd, hdisj⟩ := hh
+            exact ⟨hnd, by
+              rw [(Context.permutation_preserves_dom hp1).symm,
+                  (Context.permutation_preserves_dom hp2).symm] at hdisj
+              exact hdisj⟩
+          obtain ⟨Γc', Γq', de, σ', τ', hx'', hlook, hdehyg, hamp⟩ :=
+            ih d' (Valuation.reorder hp1 σ) (Valuation.reorder hp2 τ) hx' (by omega) hh'
+          refine ⟨Γc', Γq', de, σ', τ', hx'', ?_, hdehyg, fun v => ?_⟩
           · rw [hlook, Valuation.lookup_reorder hp2 τ hx' hx]
           · rw [pureAmplitude.eq_7]; exact hamp v
 
@@ -5606,23 +5613,23 @@ theorem supp_gphase {x : Variable} {Tx : DataType} {T : DataType}
     (proj : Value T → Value Tx)
     (hprem : ∀ (e : Expression), e ∈ l1 ++ e0 :: l2 →
       ∀ {Γc Γq : Context} (d : PureDerivation Γc Γq e T) (_hx : (x, Tx) ∈ Γq),
-        Supp d x Tx proj) :
+        d.Hygienic → Supp d x Tx proj) :
     ∀ (e : Expression), e ∈ l1 ++ (e0 ▹ gphase T γ) :: l2 →
       ∀ {Γc Γq : Context} (d : PureDerivation Γc Γq e T) (_hx : (x, Tx) ∈ Γq),
-        Supp d x Tx proj := by
-  intro e he Γc Γq d hx
+        d.Hygienic → Supp d x Tx proj := by
+  intro e he Γc Γq d hx hh
   simp only [List.mem_append, List.mem_cons] at he
   rcases he with he | rfl | he
-  · exact hprem e (List.mem_append_left _ he) d hx
+  · exact hprem e (List.mem_append_left _ he) d hx hh
   · intro σ τ v hv
-    obtain ⟨Γc', Γq', de, σ', τ', hx', hlook, hamp⟩ :=
-      gphase_unwrap_relax d.depth d σ τ hx (le_refl _)
+    obtain ⟨Γc', Γq', de, σ', τ', hx', hlook, hdehyg, hamp⟩ :=
+      gphase_unwrap_relax d.depth d σ τ hx (le_refl _) hh
     have hde : pureAmplitude de σ' τ' v ≠ 0 := by
       intro h0; apply hv; rw [hamp v, h0, mul_zero]
-    have hres := hprem e0 (List.mem_append_right _ (List.mem_cons_self)) de hx' σ' τ' v hde
+    have hres := hprem e0 (List.mem_append_right _ (List.mem_cons_self)) de hx' hdehyg σ' τ' v hde
     rw [hlook] at hres
     exact hres
-  · exact hprem e (List.mem_append_right _ (List.mem_cons_of_mem _ he)) d hx
+  · exact hprem e (List.mem_append_right _ (List.mem_cons_of_mem _ he)) d hx hh
 
 /-- In a well-formed context a variable has a unique binding type. -/
 
@@ -6048,5 +6055,55 @@ theorem supp_ctrl {x : Variable} {Tx Tctrl T' : DataType}
           have hres := ih d' (by omega) hx' hh' (Valuation.reorder hpΓ σ) (Valuation.reorder hpΔ τ) v hv
           rw [Valuation.lookup_reorder hpΔ τ hx' hx] at hres
           exact hres
+
+/-- List-level support for an `Erases` derivation: there is a type `Tx` and a
+projection `proj` such that every body in the list whose derivation outputs `v`
+with nonzero amplitude has the erased variable's value equal to `proj v`. -/
+def ErasesSem (x : Variable) (T' : DataType) (bs : List Expression) : Prop :=
+  ∃ (Tx : DataType) (proj : Value T' → Value Tx),
+    ∀ (e : Expression), e ∈ bs → ∀ {Γc Γq : Context}
+      (d : PureDerivation Γc Γq e T') (_hx : (x, Tx) ∈ Γq),
+      d.Hygienic → Supp d x Tx proj
+
+theorem Erases.sem {x : Variable} {T' : DataType} {bs : List Expression}
+    (h : Erases x T' bs) : ErasesSem x T' bs := by
+  induction h with
+  | erasesVar n T =>
+      obtain ⟨proj, hp⟩ := supp_var x T n
+      exact ⟨T, proj, fun e he Γc Γq d hx _hh => hp e he d hx⟩
+  | erasesGphase T l1 e0 l2 γ h_inner ih =>
+      obtain ⟨Tx, proj, hsem⟩ := ih
+      exact ⟨Tx, proj, fun e he Γc Γq d hx hh =>
+        supp_gphase proj hsem e he d hx hh⟩
+  | erasesCtrl T T' e l l1 l2 h_inner ih =>
+      obtain ⟨Tx, proj, hsem⟩ := ih
+      refine ⟨Tx, proj, ?_⟩
+      intro e0 he0 Γc Γq d hx hh
+      simp only [List.mem_append, List.mem_cons] at he0
+      rcases he0 with he0 | rfl | he0
+      · exact hsem e0 (List.mem_append_left _ (List.mem_append_left _ he0)) d hx hh
+      · exact supp_ctrl proj (fun b hb Γc' Γq' db hx' hh' =>
+          hsem b (List.mem_append_left _ (List.mem_append_right _ hb)) db hx' hh') d hx hh
+      · exact hsem e0 (List.mem_append_right _ he0) d hx hh
+  | erasesPair0 T₀ T₁ l h_inner ih =>
+      obtain ⟨Tx, proj0, hsem⟩ := ih
+      refine ⟨Tx, (fun v => proj0 v.unpair.1), ?_⟩
+      intro e he Γc Γq d hx hh
+      simp only [List.mem_map] at he
+      obtain ⟨p, hp, rfl⟩ := he
+      exact supp_pair0 proj0
+        (fun a ha Γc' Γq' da hx' hh' => hsem a ha da hx' hh')
+        (List.mem_map.mpr ⟨p, hp, rfl⟩)
+        (Erases.shape h_inner p.1 (List.mem_map.mpr ⟨p, hp, rfl⟩)) d hx hh
+  | erasesPair1 T₀ T₁ l h_inner ih =>
+      obtain ⟨Tx, proj1, hsem⟩ := ih
+      refine ⟨Tx, (fun v => proj1 v.unpair.2), ?_⟩
+      intro e he Γc Γq d hx hh
+      simp only [List.mem_map] at he
+      obtain ⟨p, hp, rfl⟩ := he
+      exact supp_pair1 proj1
+        (fun b hb Γc' Γq' db hx' hh' => hsem b hb db hx' hh')
+        (List.mem_map.mpr ⟨p, hp, rfl⟩)
+        (Erases.shape h_inner p.2 (List.mem_map.mpr ⟨p, hp, rfl⟩)) d hx hh
 
 end Qunity
