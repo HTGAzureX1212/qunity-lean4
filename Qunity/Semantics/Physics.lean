@@ -5922,4 +5922,131 @@ theorem supp_pair1 {x : Variable} {Tx T₀ T₁ : DataType} {l : List (Expressio
           rw [Valuation.lookup_reorder hpΔ τ hx' hx] at hres
           exact hres
 
+theorem branchAmplitude_support {Γ Γ' Δ Δ' : Context} {T T' : DataType}
+    {l : List ((Expression × Expression) × Context)}
+    (x : Variable) (Tx : DataType) (proj : Value T' → Value Tx)
+    (dB : BranchDerivation Γ Γ' Δ Δ' l T T') (prob : Value T → ℂ)
+    (hhb : dB.HygienicBodies)
+    (H : ∀ {Γⱼ : Context} {eⱼ' : Expression}
+        (dBody : PureDerivation (Γ ++ Γ' ++ Γⱼ) (Δ ++ Δ') eⱼ' T'),
+        eⱼ' ∈ l.map (Prod.snd ∘ Prod.fst) → dBody.Hygienic →
+        ∀ (σ : Valuation (Γ ++ Γ' ++ Γⱼ))
+          (τ : Valuation (Δ ++ Δ')) (v : Value T'),
+          pureAmplitude dBody σ τ v ≠ 0 → Valuation.lookup τ x Tx = some (proj v)) :
+    ∀ (σ : Valuation (Γ ++ Γ')) (τ : Valuation (Δ ++ Δ')) (v : Value T'),
+      branchAmplitude dB prob σ τ v ≠ 0 → Valuation.lookup τ x Tx = some (proj v) := by
+  have aux : ∀ n, ∀ {l : List ((Expression × Expression) × Context)}
+      (dB : BranchDerivation Γ Γ' Δ Δ' l T T'), dB.depth ≤ n → dB.HygienicBodies →
+      ∀ (prob : Value T → ℂ),
+      (∀ {Γⱼ : Context} {eⱼ' : Expression}
+        (dBody : PureDerivation (Γ ++ Γ' ++ Γⱼ) (Δ ++ Δ') eⱼ' T'),
+        eⱼ' ∈ l.map (Prod.snd ∘ Prod.fst) → dBody.Hygienic →
+        ∀ (σ : Valuation (Γ ++ Γ' ++ Γⱼ))
+          (τ : Valuation (Δ ++ Δ')) (v : Value T'),
+          pureAmplitude dBody σ τ v ≠ 0 → Valuation.lookup τ x Tx = some (proj v)) →
+      ∀ (σ : Valuation (Γ ++ Γ')) (τ : Valuation (Δ ++ Δ')) (v : Value T'),
+        branchAmplitude dB prob σ τ v ≠ 0 → Valuation.lookup τ x Tx = some (proj v) := by
+    intro n
+    induction n with
+    | zero =>
+        intro l dB hd hhb prob H σ τ v hp
+        cases dB with
+        | nil => rw [branchAmplitude.eq_1] at hp; exact absurd rfl hp
+        | cons dPat dBody b' => simp only [BranchDerivation.depth] at hd; omega
+    | succ n ih =>
+        intro l dB hd hhb prob H σ τ v hp
+        cases dB with
+        | nil => rw [branchAmplitude.eq_1] at hp; exact absurd rfl hp
+        | cons dPat dBody b' =>
+            simp only [BranchDerivation.depth] at hd
+            obtain ⟨hdBodyHyg, hb'Hyg⟩ := hhb
+            rw [branchAmplitude.eq_2] at hp
+            by_cases hhead : (List.map (fun u =>
+                  prob u * (List.map (fun σⱼ =>
+                    star (pureAmplitude dPat Valuation.nil σⱼ u) *
+                      pureAmplitude dBody (σ.append σⱼ) τ v)
+                    (Valuation.enum _)).sum) (Value.enum T)).sum = 0
+            · rw [hhead, zero_add] at hp
+              exact ih b' (by omega) hb'Hyg prob
+                (fun dBody' hb' hyg' σ' τ' v' =>
+                  H dBody' (List.mem_cons_of_mem _ hb') hyg' σ' τ' v') σ τ v hp
+            · rw [Value.sum_enum] at hhead
+              obtain ⟨u, _hu, hpu⟩ := Finset.exists_ne_zero_of_sum_ne_zero hhead
+              have hu2 : (List.map (fun σⱼ =>
+                    star (pureAmplitude dPat Valuation.nil σⱼ u) *
+                      pureAmplitude dBody (σ.append σⱼ) τ v)
+                    (Valuation.enum _)).sum ≠ 0 :=
+                fun h0 => hpu (by rw [h0, mul_zero])
+              rw [Valuation.sum_enum] at hu2
+              obtain ⟨σⱼ, _hσⱼ, hb⟩ := Finset.exists_ne_zero_of_sum_ne_zero hu2
+              have hbody : pureAmplitude dBody (σ.append σⱼ) τ v ≠ 0 := by
+                intro h0; exact hb (by rw [h0, mul_zero])
+              exact H dBody (by simp) hdBodyHyg (σ.append σⱼ) τ v hbody
+  exact aux dB.depth dB (le_refl _) hhb prob H
+
+theorem PureDerivation.ctrl_branchHygienic
+    {Γ Γ' Δ Δ' : Context} {l : List ((Expression × Expression) × Context)}
+    {e : Expression} {T T' : DataType} {hWF hMix hO dB hE}
+    (hh : (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF hMix hO dB hE).Hygienic) :
+    dB.HygienicBodies := by
+  obtain ⟨hnd, hdisj⟩ := hh
+  have hun : (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF hMix hO dB hE).branchNamesList
+      = ((l.map (fun p => p.2.map Prod.fst)).flatten ++ hMix.branchNamesList) ++ dB.branchNamesList := rfl
+  have hsub : dB.branchNames ⊆
+      (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF hMix hO dB hE).branchNames := by
+    intro y hy
+    simp only [BranchDerivation.branchNames, PureDerivation.branchNames,
+      List.mem_toFinset] at hy ⊢
+    rw [hun]; exact List.mem_append_right _ hy
+  have hndB : dB.branchNamesList.Nodup := by
+    rw [hun] at hnd
+    exact (List.nodup_append.mp hnd).2.1
+  exact BranchDerivation.hygienicBodies dB hndB (hdisj.mono_left hsub)
+
+theorem supp_ctrl {x : Variable} {Tx Tctrl T' : DataType}
+    {e0 : Expression} {lB : List (Expression × Expression)}
+    (proj : Value T' → Value Tx)
+    (hprem : ∀ (e' : Expression), e' ∈ lB.map Prod.snd →
+      ∀ {Γc Γq : Context} (db : PureDerivation Γc Γq e' T') (_hx : (x, Tx) ∈ Γq),
+        db.Hygienic → Supp db x Tx proj) :
+    ∀ {Γc Γq : Context}
+      (d : PureDerivation Γc Γq (.coherentControl e0 Tctrl lB T') T')
+      (_hx : (x, Tx) ∈ Γq), d.Hygienic → Supp d x Tx proj := by
+  suffices h : ∀ m, ∀ {Γc Γq : Context}
+      (d : PureDerivation Γc Γq (.coherentControl e0 Tctrl lB T') T'),
+      d.depth ≤ m → (hx : (x, Tx) ∈ Γq) → d.Hygienic → Supp d x Tx proj by
+    exact fun Γc Γq d hx hh => h d.depth d (le_refl _) hx hh
+  intro m
+  induction m with
+  | zero =>
+      intro Γc Γq d hd hx hh σ τ v hv
+      cases d <;> simp only [PureDerivation.depth] at hd <;> omega
+  | succ m ih =>
+      intro Γc Γq d hd hx hh
+      cases d with
+      | hasTypeCtrl Γ₀ Γ₁ Δ₀ Δ₁ l_t e' Tc' Tr' hWF dMix hO dB hE =>
+          intro σ τ v hv
+          rw [pureAmplitude.eq_8] at hv
+          exact branchAmplitude_support x Tx proj dB
+            (fun u => mixedAmplitude dMix (σ.split.1.append τ.split.1)
+              (σ.split.1.append τ.split.1) u u)
+            (PureDerivation.ctrl_branchHygienic hh)
+            (fun dBody hmem hbodhyg σ' τ' v' hv' =>
+              hprem _ (by simpa [List.map_map] using hmem) dBody hx hbodhyg σ' τ' v' hv')
+            σ τ v hv
+      | hasTypePurePerm hΓ' hΔ' d' hpΓ hpΔ =>
+          simp only [PureDerivation.depth] at hd
+          have hx' : (x, Tx) ∈ _ := hpΔ.mem_iff.mpr hx
+          have hh' : d'.Hygienic := by
+            obtain ⟨hnd, hdisj⟩ := hh
+            exact ⟨hnd, by
+              rw [(Context.permutation_preserves_dom hpΓ).symm,
+                  (Context.permutation_preserves_dom hpΔ).symm] at hdisj
+              exact hdisj⟩
+          intro σ τ v hv
+          rw [pureAmplitude.eq_7] at hv
+          have hres := ih d' (by omega) hx' hh' (Valuation.reorder hpΓ σ) (Valuation.reorder hpΔ τ) v hv
+          rw [Valuation.lookup_reorder hpΔ τ hx' hx] at hres
+          exact hres
+
 end Qunity
