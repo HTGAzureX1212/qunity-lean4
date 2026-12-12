@@ -5095,4 +5095,73 @@ theorem ErasesShape.fv_zero {x : Variable} {T : DataType} {e : Expression}
                 exact ihd dd' (by omega) _ _ _
       exact aux d.depth d (le_refl _) σ τ v
 
+/-! ## Classical/quantum disjointness of pure derivations -/
+
+/-! Every pure derivation `PureDerivation Γ Δ e T` has disjoint classical and
+quantum contexts.  This is derived from the rule premises (the `ctrl` rule's
+combined `WellFormed`, the `qvar` freshness, and permutation invariance), so no
+typing-rule change is needed.  It is the missing ingredient for the erasure
+support argument. -/
+
+theorem Context.disjoint_append_mid {Γ Δ Δ₀ Δ₁ : Context}
+    (h0 : Context.Disjoint Γ (Δ ++ Δ₀)) (h1 : Context.Disjoint Γ (Δ ++ Δ₁)) :
+    Context.Disjoint Γ (Δ ++ Δ₀ ++ Δ₁) := by
+  unfold Context.Disjoint List.Disjoint at *
+  intro a ha
+  have h1' := h1 ha
+  rw [List.map_append, List.mem_append] at h1'
+  rw [List.map_append]
+  intro h
+  rw [List.mem_append] at h
+  rcases h with h | h
+  · exact h0 ha h
+  · exact h1' (Or.inr h)
+
+theorem pureQVar_disjoint {Γ : Context} {x : Variable} {T : DataType}
+    (hx : x ∉ Γ.dom) : Context.Disjoint Γ [(x, T)] := by
+  unfold Context.Disjoint List.Disjoint
+  intro a ha hax
+  simp only [List.map_cons, List.map_nil] at hax
+  rw [List.mem_singleton] at hax
+  subst hax
+  exact hx (by rwa [Context.mem_dom_iff_in_context])
+
+theorem PureDerivation.disjoint {Γ Δ : Context} {e : Expression} {T : DataType}
+    (d : PureDerivation Γ Δ e T) : Context.Disjoint Γ Δ := by
+  suffices h : ∀ n, ∀ {Γ Δ : Context} {e : Expression} {T : DataType}
+      (d : PureDerivation Γ Δ e T), d.depth ≤ n → Context.Disjoint Γ Δ by
+    exact h d.depth d (le_refl _)
+  intro n
+  induction n with
+  | zero =>
+      intro Γ Δ e T d hd
+      cases d with
+      | hasTypeUnit hΓ => unfold Context.Disjoint List.Disjoint; intro a ha; simp
+      | hasTypeCVar hΓ => unfold Context.Disjoint List.Disjoint; intro a ha; simp
+      | hasTypeQVar hΓ hx => exact pureQVar_disjoint hx
+      | hasTypePurePair _ _ _ _ => simp only [PureDerivation.depth] at hd; omega
+      | hasTypeCtrl _ _ _ _ _ _ _ _ _ _ _ _ _ => simp only [PureDerivation.depth] at hd; omega
+      | hasTypePureApp _ _ => simp only [PureDerivation.depth] at hd; omega
+      | hasTypePurePerm _ _ _ _ _ => simp only [PureDerivation.depth] at hd; omega
+  | succ n ih =>
+      intro Γ Δ e T d hd
+      cases d with
+      | hasTypeUnit hΓ => unfold Context.Disjoint List.Disjoint; intro a ha; simp
+      | hasTypeCVar hΓ => unfold Context.Disjoint List.Disjoint; intro a ha; simp
+      | hasTypeQVar hΓ hx => exact pureQVar_disjoint hx
+      | hasTypePurePair hΓ hΔ d₀ d₁ =>
+          simp only [PureDerivation.depth] at hd
+          exact Context.disjoint_append_mid (ih d₀ (by omega)) (ih d₁ (by omega))
+      | hasTypeCtrl Γa Γb Δa Δb l e Tctrl Tret hWF hMix hO hB hE =>
+          have hWF' : Context.WellFormed ((Γa ++ Γb) ++ (Δa ++ Δb)) := by
+            simpa only [← List.append_assoc] using hWF
+          exact (Context.concatenation_well_formed_iff_disjoint.mp hWF').2.2
+      | hasTypePureApp hf he =>
+          simp only [PureDerivation.depth] at hd
+          exact ih he (by omega)
+      | hasTypePurePerm hΓ' hΔ' d hPermΓ hPermΔ =>
+          simp only [PureDerivation.depth] at hd
+          exact ((hPermΔ.map Prod.fst).disjoint_right).mp
+            (((hPermΓ.map Prod.fst).disjoint_left).mp (ih d (by omega)))
+
 end Qunity
