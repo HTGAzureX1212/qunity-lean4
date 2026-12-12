@@ -5179,8 +5179,8 @@ mutual
       PureDerivation Γ Δ e T → List Variable
     | .hasTypeUnit _ | .hasTypeCVar _ | .hasTypeQVar .. => []
     | .hasTypePurePair _ _ d₀ d₁ => d₀.branchNamesList ++ d₁.branchNamesList
-    | .hasTypeCtrl _ _ _ _ l _ _ _ _ _ _ dB _ =>
-        (l.map (fun p => p.2.map Prod.fst)).flatten ++ dB.branchNamesList
+    | .hasTypeCtrl _ _ _ _ l _ _ _ _ dMix _ dB _ =>
+        (l.map (fun p => p.2.map Prod.fst)).flatten ++ dMix.branchNamesList ++ dB.branchNamesList
     | .hasTypePureApp _ de => de.branchNamesList
     | .hasTypePurePerm _ _ d _ _ => d.branchNamesList
 
@@ -5240,9 +5240,8 @@ theorem ctrl_branch_disjoint
     intro y hy
     rw [Context.mem_dom_iff_in_context] at hy
     rw [PureDerivation.branchNames, List.mem_toFinset]
-    apply List.mem_append_left
-    apply List.mem_flatten.mpr
-    exact ⟨p.2.map Prod.fst, List.mem_map.mpr ⟨p, hp, rfl⟩, hy⟩
+    exact List.mem_append_left _ (List.mem_append_left _
+      (List.mem_flatten.mpr ⟨p.2.map Prod.fst, List.mem_map.mpr ⟨p, hp, rfl⟩, hy⟩))
   exact hhyg.2.mono_left hsub
 
 end PureDerivation
