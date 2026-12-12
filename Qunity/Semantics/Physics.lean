@@ -5204,8 +5204,8 @@ mutual
       {l : List ((Expression × Expression) × Context)} {T T' : DataType} :
       BranchDerivation Γ Γ' Δ Δ' l T T' → List Variable
     | .nil .. => []
-    | .cons (Γⱼ := Γⱼ) _ dBody b' =>
-        (Γⱼ.map Prod.fst) ++ dBody.branchNamesList ++ b'.branchNamesList
+    | .cons (Γⱼ := Γⱼ) dPat dBody b' =>
+        (Γⱼ.map Prod.fst) ++ dPat.branchNamesList ++ dBody.branchNamesList ++ b'.branchNamesList
 end
 
 namespace PureDerivation
@@ -5288,7 +5288,8 @@ theorem BranchDerivation.hygienicBodies {Γ Γ' Δ Δ' : Context}
           rename_i Γⱼ eⱼ eⱼ' l'
           simp only [BranchDerivation.depth] at hd
           have hun : (BranchDerivation.cons dPat dBody b').branchNamesList =
-              ((Γⱼ.map Prod.fst) ++ dBody.branchNamesList) ++ b'.branchNamesList := rfl
+              (((Γⱼ.map Prod.fst) ++ dPat.branchNamesList) ++ dBody.branchNamesList)
+                ++ b'.branchNamesList := rfl
           rw [hun] at hnd
           have hp := List.nodup_append.mp hnd
           have hi := List.nodup_append.mp hp.1
@@ -5309,7 +5310,7 @@ theorem BranchDerivation.hygienicBodies {Γ Γ' Δ Δ' : Context}
                 intro y hy1 hy2
                 rw [Context.mem_dom_iff_in_context] at hy2
                 simp only [PureDerivation.branchNames, List.mem_toFinset] at hy1
-                exact (hi.2.2 y hy2 y hy1) rfl
+                exact (hi.2.2 y (List.mem_append_left _ hy2) y hy1) rfl
               rw [Context.dom_append (Γ ++ Γ') Γⱼ, Finset.disjoint_left]
               intro y hy hy2
               rw [Finset.mem_union] at hy2
