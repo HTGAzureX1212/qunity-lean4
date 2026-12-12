@@ -5505,4 +5505,70 @@ theorem fvUpTo_all (n : Nat) : FVUpTo n := by
   | zero => exact fvUpTo_base
   | succ n ih => exact ⟨pure_fv_step ih, mixed_fv_step ih, branch_fv_step ih⟩
 
+/-! ## Erasure support: the `Supp` predicate -/
+
+/-! A pure derivation is *supported on the erased variable* when a nonzero
+amplitude forces the variable's value to equal `proj` of the output.  Two
+supported derivations with the same `proj` and different variable values are
+orthogonal.  `supp_var` is the base case (the `erasesVar` rule). -/
+
+/-- A pure derivation is *supported on the erased variable*: if its amplitude at
+output `v` is nonzero, then the erased variable's value is `proj v`. -/
+def Supp {Γc Γq : Context} {e : Expression} {Tr : DataType}
+    (d : PureDerivation Γc Γq e Tr) (x : Variable) (Tx : DataType)
+    (proj : Value Tr → Value Tx) : Prop :=
+  ∀ (σ : Valuation Γc) (τ : Valuation Γq) (v : Value Tr),
+    pureAmplitude d σ τ v ≠ 0 → Valuation.lookup τ x Tx = some (proj v)
+
+theorem supp_var (x : Variable) (T : DataType) (n : Nat) :
+    ∃ proj : Value T → Value T,
+      ∀ (e : Expression), e ∈ List.replicate n (.var x) →
+        ∀ {Γc Γq : Context} (d : PureDerivation Γc Γq e T)
+          (_hx : (x, T) ∈ Γq),
+          Supp d x T proj := by
+  refine ⟨id, ?_⟩
+  intro e he
+  have hev : e = .var x := List.eq_of_mem_replicate he
+  subst hev
+  suffices h : ∀ m, ∀ {Γc Γq : Context} (d : PureDerivation Γc Γq (.var x) T),
+      d.depth ≤ m → ∀ (hx : (x, T) ∈ Γq), Supp d x T id by
+    exact fun Γc Γq d hx => h d.depth d (le_refl _) hx
+  intro m
+  induction m with
+  | zero =>
+      intro Γc Γq d hd hx σ τ v hv
+      cases d with
+      | hasTypeCVar _ => simp at hx
+      | hasTypeQVar h hq =>
+          rw [pureAmplitude.eq_4] at hv
+          cases τ with
+          | cons w tail =>
+              cases tail with
+              | nil =>
+                  simp only [Valuation.singleton] at hv ⊢
+                  by_cases hvv : v = w
+                  · rw [hvv, Valuation.lookup.eq_2, dite_eq_left ⟨rfl, rfl⟩]; rfl
+                  · rw [ite_eq_right hvv] at hv; exact absurd rfl hv
+      | hasTypePurePerm _ _ _ _ _ => simp only [PureDerivation.depth] at hd; omega
+  | succ m ih =>
+      intro Γc Γq d hd hx σ τ v hv
+      cases d with
+      | hasTypeCVar _ => simp at hx
+      | hasTypeQVar h hq =>
+          rw [pureAmplitude.eq_4] at hv
+          cases τ with
+          | cons w tail =>
+              cases tail with
+              | nil =>
+                  simp only [Valuation.singleton] at hv ⊢
+                  by_cases hvv : v = w
+                  · rw [hvv, Valuation.lookup.eq_2, dite_eq_left ⟨rfl, rfl⟩]; rfl
+                  · rw [ite_eq_right hvv] at hv; exact absurd rfl hv
+      | hasTypePurePerm hΓ' hΔ' d' hpΓ hpΔ =>
+          simp only [PureDerivation.depth] at hd
+          rw [pureAmplitude.eq_7] at hv
+          have hx' : (x, T) ∈ _ := hpΔ.mem_iff.mpr hx
+          have hres := ih d' (by omega) hx' (Valuation.reorder hpΓ σ) (Valuation.reorder hpΔ τ) v hv
+          rwa [Valuation.lookup_reorder hpΔ τ hx' hx] at hres
+
 end Qunity
