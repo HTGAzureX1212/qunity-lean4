@@ -5669,4 +5669,257 @@ theorem pureAmplitude_pair_split {Γc Δ Δ₀ Δ₁ : Context} {a b : Expressio
           (Γ := Δ) (Δ := Δ₀)).1.append
         (Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ).2 from Valuation.pair_second_split hΔ τ]
 
+theorem Valuation.lookup_pair_second {Δ Δ₀ Δ₁ : Context}
+    (hW : Context.WellFormed ((Δ ++ Δ₀) ++ Δ₁))
+    (τ : Valuation ((Δ ++ Δ₀) ++ Δ₁)) :
+    ∀ ⦃x : Variable⦄ ⦃S : DataType⦄, (x, S) ∈ Δ ++ Δ₁ →
+      Valuation.lookup
+        (((Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ).1.split
+            (Γ := Δ) (Δ := Δ₀)).1.append
+          (Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ).2) x S
+        = Valuation.lookup τ x S := by
+  intro x S hm
+  have hnd : (((Δ ++ Δ₀) ++ Δ₁)).Nodup := Context.WellFormed.nodup hW
+  have hnd' := List.nodup_append.mp hnd
+  have hdisjR : ∀ a ∈ Δ ++ Δ₀, ∀ b ∈ Δ₁, a ≠ b := hnd'.2.2
+  by_cases hΔ : (x, S) ∈ Δ
+  · rw [Valuation.lookup_append_left _ _ hΔ,
+      Valuation.lookup_split_left (Γ := Δ) (Δ := Δ₀)
+        (Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ).1 hΔ,
+      Valuation.lookup_split_left (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ
+        (List.mem_append_left Δ₀ hΔ)]
+  · have hΔ₁ : (x, S) ∈ Δ₁ := by
+      rcases List.mem_append.mp hm with h | h
+      · exact absurd h hΔ
+      · exact h
+    have hnot : (x, S) ∉ Δ := hΔ
+    have hnot' : (x, S) ∉ Δ ++ Δ₀ := fun h => hdisjR (x, S) h (x, S) hΔ₁ rfl
+    rw [Valuation.lookup_append_right _ _ hΔ₁ hnot,
+      Valuation.lookup_split_right (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ hΔ₁ hnot']
+
+theorem Context.dom_subset_append_left (Γ Δ : Context) :
+    Context.dom Γ ⊆ Context.dom (Γ ++ Δ) := by
+  rw [Context.dom_append]; exact Finset.subset_union_left
+
+theorem PureDerivation.hygienic_left {Γc Δ Δ₀ Δ₁ : Context} {a b : Expression} {T₀ T₁ : DataType}
+    (hΓ : Context.WellFormed Γc) (hΔ : Context.WellFormed (Δ ++ Δ₀ ++ Δ₁))
+    (d₀ : PureDerivation Γc (Δ ++ Δ₀) a T₀) (d₁ : PureDerivation Γc (Δ ++ Δ₁) b T₁)
+    (hh : (PureDerivation.hasTypePurePair (Δ := Δ) (Δ₀ := Δ₀) (Δ₁ := Δ₁) hΓ hΔ d₀ d₁).Hygienic) :
+    d₀.Hygienic := by
+  obtain ⟨hnd, hdisj⟩ := hh
+  have hpair : (PureDerivation.hasTypePurePair (Δ := Δ) (Δ₀ := Δ₀) (Δ₁ := Δ₁) hΓ hΔ d₀ d₁).branchNamesList
+      = d₀.branchNamesList ++ d₁.branchNamesList := rfl
+  have hsub : d₀.branchNames ⊆
+      (PureDerivation.hasTypePurePair (Δ := Δ) (Δ₀ := Δ₀) (Δ₁ := Δ₁) hΓ hΔ d₀ d₁).branchNames := by
+    intro y hy
+    simp only [PureDerivation.branchNames, List.mem_toFinset] at hy ⊢
+    rw [hpair]; exact List.mem_append_left _ hy
+  constructor
+  · rw [hpair] at hnd; exact (List.nodup_append.mp hnd).1
+  · have hdom : Context.dom Γc ∪ Context.dom (Δ ++ Δ₀) ⊆
+        Context.dom Γc ∪ Context.dom (Δ ++ Δ₀ ++ Δ₁) := by
+      apply Finset.union_subset
+      · exact Finset.subset_union_left
+      · exact Finset.Subset.trans (Context.dom_subset_append_left (Δ ++ Δ₀) Δ₁)
+          Finset.subset_union_right
+    exact (hdisj.mono_left hsub).mono_right hdom
+
+theorem supp_pair0 {x : Variable} {Tx T₀ T₁ : DataType} {l : List (Expression × Expression)}
+    (proj0 : Value T₀ → Value Tx)
+    (hprem : ∀ (a : Expression), a ∈ l.map Prod.fst →
+      ∀ {Γc Γq : Context} (da : PureDerivation Γc Γq a T₀) (_hx : (x, Tx) ∈ Γq),
+        da.Hygienic → Supp da x Tx proj0)
+    {a b : Expression} (ha : a ∈ l.map Prod.fst) (hshape : ErasesShape x T₀ a) :
+    ∀ {Γc Γq : Context} (d : PureDerivation Γc Γq (#(a,b)) (T₀ ⊗ T₁)) (_hx : (x, Tx) ∈ Γq),
+      d.Hygienic → Supp d x Tx (fun v => proj0 v.unpair.1) := by
+  suffices h : ∀ m, ∀ {Γc Γq : Context} (d : PureDerivation Γc Γq (#(a,b)) (T₀ ⊗ T₁)),
+      d.depth ≤ m → (hx : (x, Tx) ∈ Γq) → d.Hygienic → Supp d x Tx (fun v => proj0 v.unpair.1) by
+    exact fun Γc Γq d hx hh => h d.depth d (le_refl _) hx hh
+  intro m
+  induction m with
+  | zero =>
+      intro Γc Γq d hd hx hh σ τ v hv
+      cases d <;> simp only [PureDerivation.depth] at hd <;> omega
+  | succ m ih =>
+      intro Γc Γq d hd hx hh
+      have hdisj_d : Context.Disjoint Γc Γq := PureDerivation.disjoint d
+      cases d with
+      | hasTypePurePair hΓ hΔ d₀ d₁ =>
+          rename_i Δ Δ₀ Δ₁
+          intro σ τ v hv
+          cases v with
+          | pair v0 v1 =>
+              have hA := pureAmplitude_pair_split hΓ hΔ d₀ d₁ σ τ v0 v1
+              rw [hA] at hv
+              have hA0 : pureAmplitude d₀ σ (Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ).1 v0 ≠ 0 := by
+                intro h0; apply hv; rw [h0, zero_mul]
+              have hsub : d₀.branchNames ⊆
+                  (PureDerivation.hasTypePurePair (Δ := Δ) (Δ₀ := Δ₀) (Δ₁ := Δ₁) hΓ hΔ d₀ d₁).branchNames := by
+                intro y hy
+                simp only [PureDerivation.branchNames, List.mem_toFinset] at hy ⊢
+                rw [show (PureDerivation.hasTypePurePair (Δ := Δ) (Δ₀ := Δ₀) (Δ₁ := Δ₁) hΓ hΔ d₀ d₁).branchNamesList
+                    = d₀.branchNamesList ++ d₁.branchNamesList from rfl]
+                exact List.mem_append_left _ hy
+              have hxdom : x ∈ (Δ ++ Δ₀ ++ Δ₁).map Prod.fst :=
+                List.mem_map.mpr ⟨(x, Tx), hx, rfl⟩
+              have hx0 : (x, Tx) ∈ (Δ ++ Δ₀) := by
+                by_contra hnot
+                have hzero : pureAmplitude d₀ σ (Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ).1 v0 = 0 := by
+                  apply ErasesShape.fv_zero hshape
+                  intro hxFV
+                  have hsub' := (fvUpTo_all d₀.depth).1 d₀ (le_refl _) hxFV
+                  rw [Finset.mem_union, Finset.mem_union] at hsub'
+                  rcases hsub' with (hsub' | hsub') | hsub'
+                  · exfalso
+                    have hΓc : x ∈ Γc.map Prod.fst := (Context.mem_dom_iff_in_context x Γc).mp hsub'
+                    exact hdisj_d hΓc hxdom
+                  · exfalso
+                    obtain ⟨⟨y, S⟩, hmem, hyx⟩ :=
+                      List.mem_map.mp ((Context.mem_dom_iff_in_context x (Δ ++ Δ₀)).mp hsub')
+                    simp only at hyx
+                    rw [hyx] at hmem
+                    have hSq : (x, S) ∈ (Δ ++ Δ₀ ++ Δ₁) := List.mem_append_left _ hmem
+                    have hu := Context.WellFormed.binding_unique hΔ hSq hx
+                    exact hnot (hu ▸ hmem)
+                  · exfalso
+                    exact (Finset.disjoint_left.mp (hh.2.mono_left hsub)) hsub'
+                      (Finset.mem_union_right _ ((Context.mem_dom_iff_in_context x (Δ ++ Δ₀ ++ Δ₁)).mpr
+                        (List.mem_map.mpr ⟨(x, Tx), hx, rfl⟩)))
+                exact hA0 hzero
+              have hsupp := hprem a ha d₀ hx0 (PureDerivation.hygienic_left hΓ hΔ d₀ d₁ hh)
+                σ (Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ).1 v0 hA0
+              rw [show Valuation.lookup τ x Tx =
+                  Valuation.lookup (Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ).1 x Tx
+                from (Valuation.lookup_split_left τ hx0).symm]
+              exact hsupp
+      | hasTypePurePerm hΓ' hΔ' d' hpΓ hpΔ =>
+          simp only [PureDerivation.depth] at hd
+          have hx' : (x, Tx) ∈ _ := hpΔ.mem_iff.mpr hx
+          have hh' : d'.Hygienic := by
+            obtain ⟨hnd, hdisj⟩ := hh
+            exact ⟨hnd, by
+              rw [(Context.permutation_preserves_dom hpΓ).symm,
+                  (Context.permutation_preserves_dom hpΔ).symm] at hdisj
+              exact hdisj⟩
+          intro σ τ v hv
+          rw [pureAmplitude.eq_7] at hv
+          have hres := ih d' (by omega) hx' hh' (Valuation.reorder hpΓ σ) (Valuation.reorder hpΔ τ) v hv
+          rw [Valuation.lookup_reorder hpΔ τ hx' hx] at hres
+          exact hres
+
+theorem PureDerivation.hygienic_right {Γc Δ Δ₀ Δ₁ : Context} {a b : Expression} {T₀ T₁ : DataType}
+    (hΓ : Context.WellFormed Γc) (hΔ : Context.WellFormed (Δ ++ Δ₀ ++ Δ₁))
+    (d₀ : PureDerivation Γc (Δ ++ Δ₀) a T₀) (d₁ : PureDerivation Γc (Δ ++ Δ₁) b T₁)
+    (hh : (PureDerivation.hasTypePurePair (Δ := Δ) (Δ₀ := Δ₀) (Δ₁ := Δ₁) hΓ hΔ d₀ d₁).Hygienic) :
+    d₁.Hygienic := by
+  obtain ⟨hnd, hdisj⟩ := hh
+  have hpair : (PureDerivation.hasTypePurePair (Δ := Δ) (Δ₀ := Δ₀) (Δ₁ := Δ₁) hΓ hΔ d₀ d₁).branchNamesList
+      = d₀.branchNamesList ++ d₁.branchNamesList := rfl
+  have hsub : d₁.branchNames ⊆
+      (PureDerivation.hasTypePurePair (Δ := Δ) (Δ₀ := Δ₀) (Δ₁ := Δ₁) hΓ hΔ d₀ d₁).branchNames := by
+    intro y hy
+    simp only [PureDerivation.branchNames, List.mem_toFinset] at hy ⊢
+    rw [hpair]; exact List.mem_append_right _ hy
+  constructor
+  · rw [hpair] at hnd; exact (List.nodup_append.mp hnd).2.1
+  · have hdom : Context.dom Γc ∪ Context.dom (Δ ++ Δ₁) ⊆
+        Context.dom Γc ∪ Context.dom (Δ ++ Δ₀ ++ Δ₁) := by
+      apply Finset.union_subset
+      · exact Finset.subset_union_left
+      · intro z hz
+        simp only [Context.dom_append, Finset.mem_union] at hz ⊢
+        tauto
+    exact (hdisj.mono_left hsub).mono_right hdom
+
+theorem supp_pair1 {x : Variable} {Tx T₀ T₁ : DataType} {l : List (Expression × Expression)}
+    (proj1 : Value T₁ → Value Tx)
+    (hprem : ∀ (b : Expression), b ∈ l.map Prod.snd →
+      ∀ {Γc Γq : Context} (db : PureDerivation Γc Γq b T₁) (_hx : (x, Tx) ∈ Γq),
+        db.Hygienic → Supp db x Tx proj1)
+    {a b : Expression} (hb : b ∈ l.map Prod.snd) (hshape : ErasesShape x T₁ b) :
+    ∀ {Γc Γq : Context} (d : PureDerivation Γc Γq (#(a,b)) (T₀ ⊗ T₁)) (_hx : (x, Tx) ∈ Γq),
+      d.Hygienic → Supp d x Tx (fun v => proj1 v.unpair.2) := by
+  suffices h : ∀ m, ∀ {Γc Γq : Context} (d : PureDerivation Γc Γq (#(a,b)) (T₀ ⊗ T₁)),
+      d.depth ≤ m → (hx : (x, Tx) ∈ Γq) → d.Hygienic → Supp d x Tx (fun v => proj1 v.unpair.2) by
+    exact fun Γc Γq d hx hh => h d.depth d (le_refl _) hx hh
+  intro m
+  induction m with
+  | zero =>
+      intro Γc Γq d hd hx hh σ τ v hv
+      cases d <;> simp only [PureDerivation.depth] at hd <;> omega
+  | succ m ih =>
+      intro Γc Γq d hd hx hh
+      have hdisj_d : Context.Disjoint Γc Γq := PureDerivation.disjoint d
+      cases d with
+      | hasTypePurePair hΓ hΔ d₀ d₁ =>
+          rename_i Δ Δ₀ Δ₁
+          intro σ τ v hv
+          cases v with
+          | pair v0 v1 =>
+              have hA := pureAmplitude_pair_split hΓ hΔ d₀ d₁ σ τ v0 v1
+              rw [hA] at hv
+              have hA1 : pureAmplitude d₁ σ
+                  (((Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ).1.split
+                    (Γ := Δ) (Δ := Δ₀)).1.append
+                  (Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ).2) v1 ≠ 0 := by
+                intro h1; apply hv; rw [h1, mul_zero]
+              have hsub : d₁.branchNames ⊆
+                  (PureDerivation.hasTypePurePair (Δ := Δ) (Δ₀ := Δ₀) (Δ₁ := Δ₁) hΓ hΔ d₀ d₁).branchNames := by
+                intro y hy
+                simp only [PureDerivation.branchNames, List.mem_toFinset] at hy ⊢
+                rw [show (PureDerivation.hasTypePurePair (Δ := Δ) (Δ₀ := Δ₀) (Δ₁ := Δ₁) hΓ hΔ d₀ d₁).branchNamesList
+                    = d₀.branchNamesList ++ d₁.branchNamesList from rfl]
+                exact List.mem_append_right _ hy
+              have hxdom : x ∈ (Δ ++ Δ₀ ++ Δ₁).map Prod.fst := List.mem_map.mpr ⟨(x, Tx), hx, rfl⟩
+              have hx1 : (x, Tx) ∈ (Δ ++ Δ₁) := by
+                by_contra hnot
+                have hzero : pureAmplitude d₁ σ
+                    (((Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ).1.split
+                      (Γ := Δ) (Δ := Δ₀)).1.append
+                    (Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ).2) v1 = 0 := by
+                  apply ErasesShape.fv_zero hshape
+                  intro hxFV
+                  have hsub' := (fvUpTo_all d₁.depth).1 d₁ (le_refl _) hxFV
+                  rw [Finset.mem_union, Finset.mem_union] at hsub'
+                  rcases hsub' with (hsub' | hsub') | hsub'
+                  · exfalso
+                    have hΓc : x ∈ Γc.map Prod.fst := (Context.mem_dom_iff_in_context x Γc).mp hsub'
+                    exact hdisj_d hΓc hxdom
+                  · exfalso
+                    obtain ⟨⟨y, S⟩, hmem, hyx⟩ :=
+                      List.mem_map.mp ((Context.mem_dom_iff_in_context x (Δ ++ Δ₁)).mp hsub')
+                    simp only at hyx
+                    rw [hyx] at hmem
+                    have hmem' : (x, S) ∈ (Δ ++ Δ₀ ++ Δ₁) := by
+                      rcases List.mem_append.mp hmem with h | h
+                      · exact List.mem_append_left Δ₁ (List.mem_append_left Δ₀ h)
+                      · exact List.mem_append_right (Δ ++ Δ₀) h
+                    have hu := Context.WellFormed.binding_unique hΔ hmem' hx
+                    exact hnot (hu ▸ hmem)
+                  · exfalso
+                    exact (Finset.disjoint_left.mp (hh.2.mono_left hsub)) hsub'
+                      (Finset.mem_union_right _ ((Context.mem_dom_iff_in_context x (Δ ++ Δ₀ ++ Δ₁)).mpr
+                        (List.mem_map.mpr ⟨(x, Tx), hx, rfl⟩)))
+                exact hA1 hzero
+              have hsupp := hprem b hb d₁ hx1 (PureDerivation.hygienic_right hΓ hΔ d₀ d₁ hh)
+                σ (((Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ).1.split
+                    (Γ := Δ) (Δ := Δ₀)).1.append
+                  (Valuation.split (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ).2) v1 hA1
+              rw [← Valuation.lookup_pair_second hΔ τ hx1]
+              exact hsupp
+      | hasTypePurePerm hΓ' hΔ' d' hpΓ hpΔ =>
+          simp only [PureDerivation.depth] at hd
+          have hx' : (x, Tx) ∈ _ := hpΔ.mem_iff.mpr hx
+          have hh' : d'.Hygienic := by
+            obtain ⟨hnd, hdisj⟩ := hh
+            exact ⟨hnd, by
+              rw [(Context.permutation_preserves_dom hpΓ).symm,
+                  (Context.permutation_preserves_dom hpΔ).symm] at hdisj
+              exact hdisj⟩
+          intro σ τ v hv
+          rw [pureAmplitude.eq_7] at hv
+          have hres := ih d' (by omega) hx' hh' (Valuation.reorder hpΓ σ) (Valuation.reorder hpΔ τ) v hv
+          rw [Valuation.lookup_reorder hpΔ τ hx' hx] at hres
+          exact hres
+
 end Qunity
