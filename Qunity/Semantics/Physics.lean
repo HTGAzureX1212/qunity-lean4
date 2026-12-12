@@ -4936,4 +4936,48 @@ theorem FreeVariables_subset_ctrl {e : Expression} {T : DataType}
   simp only [FreeVariables, Finset.mem_union]
   exact Or.inr (FreeVariables_subset_branches hb hy)
 
+theorem branchAmplitude_zero {Γ Γ' Δ Δ' : Context} {T T' : DataType}
+    {l : List ((Expression × Expression) × Context)}
+    (dB : BranchDerivation Γ Γ' Δ Δ' l T T') (prob : Value T → ℂ)
+    (H : ∀ {Γⱼ : Context} {eⱼ' : Expression}
+        (dBody : PureDerivation (Γ ++ Γ' ++ Γⱼ) (Δ ++ Δ') eⱼ' T'),
+        eⱼ' ∈ l.map (Prod.snd ∘ Prod.fst) → ∀ (σ : Valuation (Γ ++ Γ' ++ Γⱼ))
+          (τ : Valuation (Δ ++ Δ')) (v : Value T'), pureAmplitude dBody σ τ v = 0) :
+    ∀ (σ : Valuation (Γ ++ Γ')) (τ : Valuation (Δ ++ Δ')) (v : Value T'),
+      branchAmplitude dB prob σ τ v = 0 := by
+  have aux : ∀ n, ∀ {l : List ((Expression × Expression) × Context)}
+      (dB : BranchDerivation Γ Γ' Δ Δ' l T T'), dB.depth ≤ n → ∀ (prob : Value T → ℂ),
+      (∀ {Γⱼ : Context} {eⱼ' : Expression}
+        (dBody : PureDerivation (Γ ++ Γ' ++ Γⱼ) (Δ ++ Δ') eⱼ' T'),
+        eⱼ' ∈ l.map (Prod.snd ∘ Prod.fst) → ∀ (σ : Valuation (Γ ++ Γ' ++ Γⱼ))
+          (τ : Valuation (Δ ++ Δ')) (v : Value T'), pureAmplitude dBody σ τ v = 0) →
+      ∀ (σ : Valuation (Γ ++ Γ')) (τ : Valuation (Δ ++ Δ')) (v : Value T'),
+        branchAmplitude dB prob σ τ v = 0 := by
+    intro n
+    induction n with
+    | zero =>
+        intro l dB hd prob H σ τ v
+        cases dB with
+        | nil => rw [branchAmplitude.eq_1]
+        | cons dPat dBody b' => simp only [BranchDerivation.depth] at hd; omega
+    | succ n ih =>
+        intro l dB hd prob H σ τ v
+        cases dB with
+        | nil => rw [branchAmplitude.eq_1]
+        | cons dPat dBody b' =>
+            rw [branchAmplitude.eq_2]
+            have hbody : ∀ (σⱼ : Valuation _), pureAmplitude dBody (σ.append σⱼ) τ v = 0 :=
+              fun σⱼ => H dBody (by simp) (σ.append σⱼ) τ v
+            have hhead : (List.map (fun u =>
+                  prob u * (List.map (fun σⱼ =>
+                    star (pureAmplitude dPat Valuation.nil σⱼ u) *
+                      pureAmplitude dBody (σ.append σⱼ) τ v)
+                    (Valuation.enum _)).sum) (Value.enum T)).sum = 0 := by
+              simp [hbody]
+            rw [hhead, zero_add]
+            apply ih b' _ prob (fun dBody' hb' σ' τ' v' =>
+              H dBody' (List.mem_cons_of_mem _ hb') σ' τ' v') σ τ v
+            simp only [BranchDerivation.depth] at hd; omega
+  exact aux dB.depth dB (le_refl _) prob H
+
 end Qunity
