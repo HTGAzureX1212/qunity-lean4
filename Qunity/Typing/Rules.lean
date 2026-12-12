@@ -29,8 +29,8 @@ where
       Erases x T (l1 ++ e :: l2) →
       Erases x T (l1 ++ (e ▹ gphase T γ) :: l2)
   | erasesCtrl (T T' : DataType) (e : Expression) (l : List (Expression × Expression))  (l1 l2 : List Expression) :
-      Erases x T (l1 ++ l.map Prod.snd ++ l2) →
-      Erases x T (l1 ++ Expression.coherentControl e T l T' :: l2)
+      Erases x T' (l1 ++ l.map Prod.snd ++ l2) →
+      Erases x T' (l1 ++ Expression.coherentControl e T l T' :: l2)
   | erasesPair0 (T₀ T₁ : DataType) (l : List (Expression × Expression)) :
       Erases x T₀ (l.map Prod.fst) →
       Erases x (T₀ ⊗ T₁) (l.map (Function.uncurry Expression.pair))
@@ -53,8 +53,11 @@ inductive Spanning : DataType -> List Expression -> Prop where
       Spanning (T ⊗ T') (l.flatMap fun (e, l') => l'.map fun e' => #(e, e'))
   | spanningPerm : Spanning T es → List.Perm es e's → Spanning T e's
 
+/-- The paper's `ortho` judgment (O-Sub): the list `l` is a sublist of a
+spanning list `l'`.  Note the orientation: `l` is the *given* (branch) list
+and `l'` is the spanning extension. -/
 def Ortho (T : DataType) (l : List Expression) : Prop :=
-  ∃ l', List.Sublist l' l ∧ Spanning T l'
+  ∃ l', List.Sublist l l' ∧ Spanning T l'
 
 mutual
   open Context
