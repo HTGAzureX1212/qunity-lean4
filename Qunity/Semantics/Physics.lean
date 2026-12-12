@@ -4859,4 +4859,56 @@ theorem erasesGphase_sem {x : Variable} {T' : DataType} {l1 l2 : List Expression
       rw [ha2 v, star_mul]; ring
   · exact h e1 h1old e2 h2old hx1 hx2 d1 d2 σ1 σ2 τ1 τ2 hlook
 
+/-! ## Erasure semantics, part 1: the syntactic shape of erased bodies -/
+
+/-- Syntactic shape of an expression that appears in an `Erases` list: it is
+built from the erased variable `x` by the four erasure constructors. -/
+inductive ErasesShape (x : Variable) : DataType → Expression → Prop
+  | var (T : DataType) : ErasesShape x T (.var x)
+  | gphase {T : DataType} {e : Expression} {γ : RealConstant} :
+      ErasesShape x T e → ErasesShape x T (e ▹ gphase T γ)
+  | ctrl {T T' : DataType} {e : Expression} {l : List (Expression × Expression)} :
+      (∀ b ∈ l.map Prod.snd, ErasesShape x T' b) →
+      ErasesShape x T' (Expression.coherentControl e T l T')
+  | pair0 {T₀ T₁ : DataType} {a b : Expression} :
+      ErasesShape x T₀ a → ErasesShape x (T₀ ⊗ T₁) (#(a, b))
+  | pair1 {T₀ T₁ : DataType} {a b : Expression} :
+      ErasesShape x T₁ b → ErasesShape x (T₀ ⊗ T₁) (#(a, b))
+
+theorem Erases.shape {x : Variable} {T : DataType} {bs : List Expression}
+    (h : Erases x T bs) :
+    ∀ (e : Expression), e ∈ bs → ErasesShape x T e := by
+  induction h with
+  | erasesVar n T =>
+      intro e he
+      have he' : e = .var x := List.eq_of_mem_replicate he
+      rw [he']
+      exact ErasesShape.var T
+  | erasesGphase T l1 e l2 γ h_inner ih =>
+      intro e0 he0
+      simp only [List.mem_append, List.mem_cons] at he0
+      rcases he0 with he0 | rfl | he0
+      · exact ih e0 (List.mem_append_left _ he0)
+      · exact ErasesShape.gphase (ih e (List.mem_append_right _ (List.mem_cons_self)))
+      · exact ih e0 (List.mem_append_right _ (List.mem_cons_of_mem _ he0))
+  | erasesCtrl T T' e l l1 l2 h_inner ih =>
+      intro e0 he0
+      simp only [List.mem_append, List.mem_cons] at he0
+      rcases he0 with he0 | rfl | he0
+      · exact ih e0 (List.mem_append_left _ (List.mem_append_left _ he0))
+      · refine ErasesShape.ctrl ?_
+        intro b hb
+        exact ih b (List.mem_append_left _ (List.mem_append_right _ hb))
+      · exact ih e0 (List.mem_append_right _ he0)
+  | erasesPair0 T₀ T₁ l h_inner ih =>
+      intro e0 he0
+      simp only [List.mem_map] at he0
+      obtain ⟨p, hp, rfl⟩ := he0
+      exact ErasesShape.pair0 (ih p.1 (List.mem_map.mpr ⟨p, hp, rfl⟩))
+  | erasesPair1 T₀ T₁ l h_inner ih =>
+      intro e0 he0
+      simp only [List.mem_map] at he0
+      obtain ⟨p, hp, rfl⟩ := he0
+      exact ErasesShape.pair1 (ih p.2 (List.mem_map.mpr ⟨p, hp, rfl⟩))
+
 end Qunity
