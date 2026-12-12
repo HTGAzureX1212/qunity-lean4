@@ -9,6 +9,7 @@ import Qunity.Math.Reals
 import Qunity.Semantics.Assignment
 import Qunity.Semantics.Denotations
 import Qunity.Semantics.Derivations
+import Qunity.Semantics.Physics
 import Qunity.Semantics.Valuation
 import Qunity.Semantics.WellDefined
 import Qunity.Typing.Context
