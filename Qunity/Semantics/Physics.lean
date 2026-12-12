@@ -4980,4 +4980,119 @@ theorem branchAmplitude_zero {Γ Γ' Δ Δ' : Context} {T T' : DataType}
             simp only [BranchDerivation.depth] at hd; omega
   exact aux dB.depth dB (le_refl _) prob H
 
+theorem ErasesShape.fv_zero {x : Variable} {T : DataType} {e : Expression}
+    (hs : ErasesShape x T e) : x ∉ FreeVariables e →
+      ∀ {Γc Γq : Context} (d : PureDerivation Γc Γq e T)
+        (σ : Valuation Γc) (τ : Valuation Γq) (v : Value T),
+        pureAmplitude d σ τ v = 0 := by
+  induction hs with
+  | var T =>
+      intro hfv Γc Γq d σ τ v
+      cases d with
+      | hasTypeCVar _ => exact absurd (by simp [FreeVariables]) hfv
+      | hasTypeQVar _ _ => exact absurd (by simp [FreeVariables]) hfv
+      | hasTypePurePerm _ _ _ _ _ => exact absurd (by simp [FreeVariables]) hfv
+  | @gphase T e0 γ hs_inner ih_inner =>
+      intro hfv Γc Γq d σ τ v
+      have hfv' : x ∉ FreeVariables e0 := by
+        simpa only [FreeVariables, Expression.apply] using hfv
+      have aux : ∀ n, ∀ {Γc Γq} (dd : PureDerivation Γc Γq (e0 ▹ Qunity.gphase T γ) T), dd.depth ≤ n →
+          ∀ σ τ v, pureAmplitude dd σ τ v = 0 := by
+        intro n
+        induction n with
+        | zero =>
+            intro Γc Γq dd hd σ τ v
+            cases dd <;> simp only [PureDerivation.depth] at hd <;> omega
+        | succ n ihd =>
+            intro Γc Γq dd hd σ τ v
+            cases dd with
+            | hasTypePureApp df de =>
+                cases df with
+                | hasTypeRphase dp =>
+                    simp only [PureDerivation.depth] at hd
+                    have hg : pureAmplitude (PureDerivation.hasTypePureApp (ProgramDerivation.hasTypeRphase dp) de) σ τ v
+                        = phase γ * pureAmplitude de σ τ v :=
+                      gphase_appAmplitude (γ := γ) dp de σ τ v
+                    refine hg.trans ?_
+                    rw [ih_inner hfv' de σ τ v, mul_zero]
+            | hasTypePurePerm hw1 hw2 dd' hp1 hp2 =>
+                simp only [PureDerivation.depth] at hd
+                rw [pureAmplitude.eq_7]
+                exact ihd dd' (by omega) _ _ _
+      exact aux d.depth d (le_refl _) σ τ v
+  | @pair0 T₀ T₁ a b hs_a ih_a =>
+      intro hfv Γc Γq d σ τ v
+      have hfv' : x ∉ FreeVariables a := by
+        simp only [FreeVariables, Finset.mem_union, not_or] at hfv; exact hfv.1
+      have aux : ∀ n, ∀ {Γc Γq} (dd : PureDerivation Γc Γq (#(a, b)) (T₀ ⊗ T₁)), dd.depth ≤ n →
+          ∀ σ τ v, pureAmplitude dd σ τ v = 0 := by
+        intro n
+        induction n with
+        | zero =>
+            intro Γc Γq dd hd σ τ v
+            cases dd <;> simp only [PureDerivation.depth] at hd <;> omega
+        | succ n ihd =>
+            intro Γc Γq dd hd σ τ v
+            cases dd with
+            | hasTypePurePair hG hD da db =>
+                cases v with
+                | pair v0 v1 =>
+                    simp only [PureDerivation.depth] at hd
+                    rw [pureAmplitude.eq_5, Value.unpair]
+                    simp [ih_a hfv' da]
+            | hasTypePurePerm hw1 hw2 dd' hp1 hp2 =>
+                simp only [PureDerivation.depth] at hd
+                rw [pureAmplitude.eq_7]
+                exact ihd dd' (by omega) _ _ _
+      exact aux d.depth d (le_refl _) σ τ v
+  | @pair1 T₀ T₁ a b hs_b ih_b =>
+      intro hfv Γc Γq d σ τ v
+      have hfv' : x ∉ FreeVariables b := by
+        simp only [FreeVariables, Finset.mem_union, not_or] at hfv; exact hfv.2
+      have aux : ∀ n, ∀ {Γc Γq} (dd : PureDerivation Γc Γq (#(a, b)) (T₀ ⊗ T₁)), dd.depth ≤ n →
+          ∀ σ τ v, pureAmplitude dd σ τ v = 0 := by
+        intro n
+        induction n with
+        | zero =>
+            intro Γc Γq dd hd σ τ v
+            cases dd <;> simp only [PureDerivation.depth] at hd <;> omega
+        | succ n ihd =>
+            intro Γc Γq dd hd σ τ v
+            cases dd with
+            | hasTypePurePair hG hD da db =>
+                cases v with
+                | pair v0 v1 =>
+                    simp only [PureDerivation.depth] at hd
+                    rw [pureAmplitude.eq_5, Value.unpair]
+                    simp [ih_b hfv' db]
+            | hasTypePurePerm hw1 hw2 dd' hp1 hp2 =>
+                simp only [PureDerivation.depth] at hd
+                rw [pureAmplitude.eq_7]
+                exact ihd dd' (by omega) _ _ _
+      exact aux d.depth d (le_refl _) σ τ v
+  | @ctrl Tc Tret ec l hs_bodies ih_bodies =>
+      intro hfv Γc Γq d σ τ v
+      have hfvb : ∀ b ∈ l.map Prod.snd, x ∉ FreeVariables b :=
+        fun b hb hx => hfv (FreeVariables_subset_ctrl hb hx)
+      have aux : ∀ n, ∀ {Γc Γq} (dd : PureDerivation Γc Γq (.coherentControl ec Tc l Tret) Tret),
+          dd.depth ≤ n → ∀ σ τ v, pureAmplitude dd σ τ v = 0 := by
+        intro n
+        induction n with
+        | zero =>
+            intro Γc Γq dd hd σ τ v
+            cases dd <;> simp only [PureDerivation.depth] at hd <;> omega
+        | succ n ihd =>
+            intro Γc Γq dd hd σ τ v
+            cases dd with
+            | hasTypeCtrl Γ Γ' Δ Δ' l_t e' Tc' Tret' hWF dMix hO dB hE =>
+                simp only [PureDerivation.depth] at hd
+                rw [pureAmplitude.eq_8]
+                exact branchAmplitude_zero dB _ (fun dBody hb σ' τ' v' =>
+                  ih_bodies _ (by simpa [List.map_map] using hb) (hfvb _ (by simpa [List.map_map] using hb)) dBody σ' τ' v') σ τ v
+            | hasTypePurePerm hw1 hw2 dd' hp1 hp2 =>
+                simp only [PureDerivation.depth] at hd
+                rw [pureAmplitude.eq_7]
+                exact ihd dd' (by omega) _ _ _
+      exact aux d.depth d (le_refl _) σ τ v
+
 end Qunity
