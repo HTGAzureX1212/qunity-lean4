@@ -5624,4 +5624,24 @@ theorem supp_gphase {x : Variable} {Tx : DataType} {T : DataType}
     exact hres
   · exact hprem e (List.mem_append_right _ (List.mem_cons_of_mem _ he)) d hx
 
+/-- In a well-formed context a variable has a unique binding type. -/
+
+theorem Context.WellFormed.binding_unique {Γ : Context} (h : Context.WellFormed Γ)
+    {x : Variable} {S T : DataType} (hS : (x, S) ∈ Γ) (hT : (x, T) ∈ Γ) : S = T := by
+  rw [Context.well_formed_iff_variables_distinct] at h
+  rw [List.nodup_iff_pairwise_ne] at h
+  rw [List.pairwise_iff_getElem] at h
+  by_contra hne
+  have hpair : (x, S) ≠ (x, T) := fun hh => hne (Prod.mk.inj hh).2
+  obtain ⟨i, hi, hiS⟩ := List.getElem_of_mem hS
+  obtain ⟨j, hj, hjT⟩ := List.getElem_of_mem hT
+  have hmi : (Γ.map Prod.fst)[i]'(by simpa using hi) = x := by
+    rw [List.getElem_map]; simp [hiS]
+  have hmj : (Γ.map Prod.fst)[j]'(by simpa using hj) = x := by
+    rw [List.getElem_map]; simp [hjT]
+  rcases lt_trichotomy i j with hlt | heq | hgt
+  · exact (h i j (by simpa using hi) (by simpa using hj) hlt) (hmi.trans hmj.symm)
+  · subst heq; exact hpair (hiS.symm.trans hjT)
+  · exact (h j i (by simpa using hj) (by simpa using hi) hgt) (hmj.trans hmi.symm)
+
 end Qunity
