@@ -5164,4 +5164,87 @@ theorem PureDerivation.disjoint {Γ Δ : Context} {e : Expression} {T : DataType
           exact ((hPermΔ.map Prod.fst).disjoint_right).mp
             (((hPermΓ.map Prod.fst).disjoint_left).mp (ih d (by omega)))
 
+/-! ## Name hygiene (the paper's implicit global-freshness convention) -/
+
+/-! The paper's rules only require each context to have distinct variables; its
+semantics (classical `σ` vs quantum `τ`, and name-based `Erases`) additionally
+assumes that branch-local binders are globally fresh.  We isolate that
+convention as `PureDerivation.Hygienic`: the branch-local names are distinct
+and disjoint from the derivation's ambient context. -/
+
+mutual
+  /-- All variable names bound by `ctrl` branch-local contexts (with multiplicity),
+  together with those of nested branch-local contexts. -/
+  def PureDerivation.branchNamesList {Γ Δ : Context} {e : Expression} {T : DataType} :
+      PureDerivation Γ Δ e T → List Variable
+    | .hasTypeUnit _ | .hasTypeCVar _ | .hasTypeQVar .. => []
+    | .hasTypePurePair _ _ d₀ d₁ => d₀.branchNamesList ++ d₁.branchNamesList
+    | .hasTypeCtrl _ _ _ _ l _ _ _ _ _ _ dB _ =>
+        (l.map (fun p => p.2.map Prod.fst)).flatten ++ dB.branchNamesList
+    | .hasTypePureApp _ de => de.branchNamesList
+    | .hasTypePurePerm _ _ d _ _ => d.branchNamesList
+
+  def MixedDerivation.branchNamesList {Δ : Context} {e : Expression} {T : DataType} :
+      MixedDerivation Δ e T → List Variable
+    | .hasTypeMix _ dp => dp.branchNamesList
+    | .hasMixedTypePerm _ d _ => d.branchNamesList
+    | .hasMixedTypePair _ d₀ d₁ => d₀.branchNamesList ++ d₁.branchNamesList
+    | .hasTypeTry _ d₀ d₁ => d₀.branchNamesList ++ d₁.branchNamesList
+    | .hasMixedTypeApp df de => df.branchNamesList ++ de.branchNamesList
+
+  def ProgramDerivation.branchNamesList {f : Program} {F : ProgramType} :
+      ProgramDerivation f F → List Variable
+    | .hasTypeGate | .hasTypeLeft | .hasTypeRight => []
+    | .hasCoherentTypeAbs dp dq => dp.branchNamesList ++ dq.branchNamesList
+    | .hasTypeRphase dp => dp.branchNamesList
+    | .hasTypeChannel df => df.branchNamesList
+    | .hasChannelTypeAbs dp dm => dp.branchNamesList ++ dm.branchNamesList
+
+  def BranchDerivation.branchNamesList {Γ Γ' Δ Δ' : Context}
+      {l : List ((Expression × Expression) × Context)} {T T' : DataType} :
+      BranchDerivation Γ Γ' Δ Δ' l T T' → List Variable
+    | .nil .. => []
+    | .cons (Γⱼ := Γⱼ) _ dBody b' =>
+        (Γⱼ.map Prod.fst) ++ dBody.branchNamesList ++ b'.branchNamesList
+end
+
+namespace PureDerivation
+
+/-- The set of branch-local variable names. -/
+def branchNames {Γ Δ : Context} {e : Expression} {T : DataType}
+    (d : PureDerivation Γ Δ e T) : Finset Variable :=
+  d.branchNamesList.toFinset
+
+/-- The paper's implicit global-freshness convention: branch-local variables are
+all distinct and disjoint from the derivation's ambient context. -/
+def Hygienic {Γ Δ : Context} {e : Expression} {T : DataType}
+    (d : PureDerivation Γ Δ e T) : Prop :=
+  d.branchNamesList.Nodup ∧
+    Disjoint d.branchNames (Context.dom Γ ∪ Context.dom Δ)
+
+end PureDerivation
+
+namespace PureDerivation
+
+/-- Under the hygiene convention, a `ctrl`'s branch-local context is disjoint
+from the whole `ctrl` context. -/
+theorem ctrl_branch_disjoint
+    {Γ Γ' Δ Δ' : Context} {l : List ((Expression × Expression) × Context)}
+    {e : Expression} {T T' : DataType} {hWF hMix hO} {dB} {hE}
+    (hhyg : (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF hMix hO dB hE).Hygienic)
+    {p : (Expression × Expression) × Context} (hp : p ∈ l) :
+    Disjoint (Context.dom p.2)
+      (Context.dom (Γ ++ Γ') ∪ Context.dom (Δ ++ Δ')) := by
+  have hsub : Context.dom p.2 ⊆
+      (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF hMix hO dB hE).branchNames := by
+    intro y hy
+    rw [Context.mem_dom_iff_in_context] at hy
+    rw [PureDerivation.branchNames, List.mem_toFinset]
+    apply List.mem_append_left
+    apply List.mem_flatten.mpr
+    exact ⟨p.2.map Prod.fst, List.mem_map.mpr ⟨p, hp, rfl⟩, hy⟩
+  exact hhyg.2.mono_left hsub
+
+end PureDerivation
+
 end Qunity
