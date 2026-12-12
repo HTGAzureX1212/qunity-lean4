@@ -6106,4 +6106,20 @@ theorem Erases.sem {x : Variable} {T' : DataType} {bs : List Expression}
         (List.mem_map.mpr ⟨p, hp, rfl⟩)
         (Erases.shape h_inner p.2 (List.mem_map.mpr ⟨p, hp, rfl⟩)) d hx hh
 
+theorem Supp.sum_mul_star_eq_zero {Γc1 Γc2 Γq1 Γq2 : Context} {e1 e2 : Expression}
+    {Tr : DataType} {d1 : PureDerivation Γc1 Γq1 e1 Tr} {d2 : PureDerivation Γc2 Γq2 e2 Tr}
+    {x : Variable} {Tx : DataType} {proj : Value Tr → Value Tx}
+    (h1 : Supp d1 x Tx proj) (h2 : Supp d2 x Tx proj)
+    (σ1 : Valuation Γc1) (σ2 : Valuation Γc2)
+    (τ1 : Valuation Γq1) (τ2 : Valuation Γq2)
+    (hne : Valuation.lookup τ1 x Tx ≠ Valuation.lookup τ2 x Tx) :
+    ∑ v, pureAmplitude d1 σ1 τ1 v * star (pureAmplitude d2 σ2 τ2 v) = 0 := by
+  apply Finset.sum_eq_zero
+  intro v _
+  by_cases h0 : pureAmplitude d1 σ1 τ1 v = 0
+  · rw [h0, zero_mul]
+  · by_cases h0' : pureAmplitude d2 σ2 τ2 v = 0
+    · rw [h0', star_zero, mul_zero]
+    · exact absurd ((h1 σ1 τ1 v h0).trans (h2 σ2 τ2 v h0').symm) hne
+
 end Qunity
