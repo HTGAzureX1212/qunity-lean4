@@ -7,6 +7,13 @@ import Mathlib.LinearAlgebra.Matrix.PosDef
 import Qunity.Semantics.Denotations
 import Qunity.Semantics.WellDefined
 
+-- The legacy rule-by-rule proofs intentionally list redundant `simp` lemmas
+-- and occasionally use `<;>` where `;` suffices; keep the build output quiet.
+set_option linter.unusedSimpArgs false
+set_option linter.unnecessarySeqFocus false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
 /-!
 # Kraus operators and the physical semantics of Qunity
 
@@ -3115,13 +3122,12 @@ theorem spanning_sem {T : DataType} {es : List Expression} (h : Spanning T es) :
         rw [hsum, ih1 qs hqs_map, Matrix.one_kronecker_one]
         ext i j
         simp [Matrix.submatrix_apply, Matrix.one_apply, (Value.unpairEquiv T0 T1).injective.eq_iff]
-      · push_neg at hne
+      · push Not at hne
         obtain ⟨e, l', hmem, hl'⟩ := hne
         have h1e : patternSum ([] : List (Pattern T1)) = 1 :=
           ih2 e l' hmem [] (by simp [hl'])
         have hempty : IsEmpty (Value T1) := isEmpty_of_zero_eq_one h1e
-        letI := hempty
-        exact patternSum_eq_one_of_isEmpty_right ps
+        exact @patternSum_eq_one_of_isEmpty_right T0 T1 hempty ps
 
 open scoped ComplexOrder MatrixOrder
 set_option maxHeartbeats 1000000
@@ -5856,7 +5862,7 @@ theorem ctrl_isKraus_direct {n : Nat} (ih : PhysUpToH n)
       rw [blockOf, PureMatrix, pureAmplitude.eq_8]
       congr 1
       funext u
-      congr 3 <;> rw [Valuation.split_append]
+      rw [Valuation.split_append]
     rw [heqblock] at hk
     exact hk
 
