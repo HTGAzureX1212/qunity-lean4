@@ -87,8 +87,7 @@ theorem pureUnit_isometry_aux (n : Nat) :
           · intro τ _ hτ; exact absurd (by cases τ; rfl) hτ
           · intro h; exact absurd (Finset.mem_univ _) h
       | hasTypePurePerm hΓ' hΔ' d' h1 h2 =>
-          rw [PureMatrix_hasTypePurePerm]
-          rw [reindexMatrix_conjTranspose_mul]
+          rw [PureMatrix_hasTypePurePerm, reindexMatrix_conjTranspose_mul]
           have h0 : d'.depth ≤ n := by
             simp only [PureDerivation.depth] at hd; omega
           have hΓ0 : _ = [] := List.Perm.eq_nil (hΓ ▸ h1)
@@ -145,8 +144,7 @@ theorem pureQVar_isometry_aux (n : Nat) :
       | hasTypeCVar h => simp at hΓ
       | hasTypeQVar h hx => exact pureQVar_isometry_one h hx σ
       | hasTypePurePerm hΓ' hΔ' d' h1 h2 =>
-          rw [PureMatrix_hasTypePurePerm]
-          rw [reindexMatrix_conjTranspose_mul]
+          rw [PureMatrix_hasTypePurePerm, reindexMatrix_conjTranspose_mul]
           have h0 : d'.depth ≤ n := by
             simp only [PureDerivation.depth] at hd; omega
           have hΓ0 : _ = [] := List.Perm.eq_nil (hΓ ▸ h1)
@@ -505,8 +503,7 @@ theorem pattern_left_factorE_aux (n : Nat) :
           simp only [PureDerivation.depth] at hd
           have h0 : _ = ([] : Context) := List.Perm.eq_nil (hΓc ▸ h1)
           subst h0
-          rw [PureMatrix_hasTypePurePerm]
-          rw [reindexMatrix_conjTranspose_mul]
+          rw [PureMatrix_hasTypePurePerm, reindexMatrix_conjTranspose_mul]
           have hd' : d'.depth ≤ n := by omega
           obtain ⟨q, hqe, hq⟩ := ih (Valuation.reorder h1 σ) d' rfl hd'
           exact ⟨q, hqe, hq⟩
@@ -545,8 +542,7 @@ theorem pattern_right_factorE_aux (n : Nat) :
           simp only [PureDerivation.depth] at hd
           have h0 : _ = ([] : Context) := List.Perm.eq_nil (hΓc ▸ h1)
           subst h0
-          rw [PureMatrix_hasTypePurePerm]
-          rw [reindexMatrix_conjTranspose_mul]
+          rw [PureMatrix_hasTypePurePerm, reindexMatrix_conjTranspose_mul]
           have hd' : d'.depth ≤ n := by omega
           obtain ⟨q, hqe, hq⟩ := ih (Valuation.reorder h1 σ) d' rfl hd'
           exact ⟨q, hqe, hq⟩
@@ -783,8 +779,7 @@ theorem pattern_pair_factor_aux (n : Nat) :
           simp only [PureDerivation.depth] at hd
           have h0 : _ = ([] : Context) := List.Perm.eq_nil (hΓc ▸ h1)
           subst h0
-          rw [PureMatrix_hasTypePurePerm]
-          rw [reindexMatrix_conjTranspose_mul]
+          rw [PureMatrix_hasTypePurePerm, reindexMatrix_conjTranspose_mul]
           have hd' : d'.depth ≤ n := by omega
           obtain ⟨q₀, q₁, h, hq0, hq1, hq⟩ := ih (Valuation.reorder h1 σ) d' rfl hd' hnc0 hnc1 hdisj
           exact ⟨q₀, q₁, h, hq0, hq1, hq⟩

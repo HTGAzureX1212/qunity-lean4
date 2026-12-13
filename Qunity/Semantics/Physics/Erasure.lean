@@ -25,10 +25,7 @@ theorem gphase_appAmplitude {Γc Γq Δrv : Context} {e : Expression} {T' : Data
     pureAmplitude (.hasTypePureApp (.hasTypeRphase (γ := γ) (γ' := γ) dp) de) σ τ v
       = phase γ * pureAmplitude de σ τ v := by
   change PureMatrix (.hasTypePureApp (.hasTypeRphase (γ := γ) (γ' := γ) dp) de) σ τ v = _
-  rw [pureMatrix_pureApp, coherentMatrix_rphase dp γ γ]
-  rw [show (phase γ - phase γ) = 0 from sub_self _]
-  rw [zero_smul, add_zero]
-  rw [Matrix.mul_smul, Matrix.mul_one, Matrix.smul_apply, smul_eq_mul]
+  rw [pureMatrix_pureApp, coherentMatrix_rphase dp γ γ, show (phase γ - phase γ) = 0 from sub_self _, zero_smul, add_zero, Matrix.mul_smul, Matrix.mul_one, Matrix.smul_apply, smul_eq_mul]
 
 /-! ## Erasure semantics, part 1: the syntactic shape of erased bodies -/
 
@@ -786,9 +783,7 @@ theorem supp_gphase {x : Variable} {Tx : DataType} {T : DataType}
 
 theorem Context.WellFormed.binding_unique {Γ : Context} (h : Context.WellFormed Γ)
     {x : Variable} {S T : DataType} (hS : (x, S) ∈ Γ) (hT : (x, T) ∈ Γ) : S = T := by
-  rw [Context.well_formed_iff_variables_distinct] at h
-  rw [List.nodup_iff_pairwise_ne] at h
-  rw [List.pairwise_iff_getElem] at h
+  rw [Context.well_formed_iff_variables_distinct, List.nodup_iff_pairwise_ne, List.pairwise_iff_getElem] at h
   by_contra hne
   have hpair : (x, S) ≠ (x, T) := fun hh => hne (Prod.mk.inj hh).2
   obtain ⟨i, hi, hiS⟩ := List.getElem_of_mem hS

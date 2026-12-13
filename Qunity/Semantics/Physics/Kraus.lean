@@ -172,8 +172,7 @@ theorem isKraus_submatrix_equiv {X X' Y : Type*}
   rw [Matrix.le_iff, Matrix.le_iff]
   have hgram : ((M.submatrix e id) * (M.submatrix e id).conjTranspose)
       = (M * M.conjTranspose).submatrix e e := by
-    rw [Matrix.conjTranspose_submatrix]
-    rw [Matrix.submatrix_mul M M.conjTranspose e id e (Function.bijective_id)]
+    rw [Matrix.conjTranspose_submatrix, Matrix.submatrix_mul M M.conjTranspose e id e (Function.bijective_id)]
   have hsub : ((1 : Matrix X X ℂ) - M * M.conjTranspose).submatrix e e
       = 1 - (M * M.conjTranspose).submatrix e e := by
     ext i j
@@ -266,8 +265,7 @@ theorem leftMatrix_isometry (T₀ T₁ : DataType) :
   rw [Matrix.mul_apply, Matrix.one_apply]
   by_cases haa : a = a'
   · subst haa
-    rw [ite_eq_left rfl]
-    rw [Fintype.sum_eq_single (Value.inl a)]
+    rw [ite_eq_left rfl, Fintype.sum_eq_single (Value.inl a)]
     · simp [leftMatrix, leftAmplitude]
     · intro b hb
       cases b with
@@ -293,8 +291,7 @@ theorem rightMatrix_isometry (T₀ T₁ : DataType) :
   rw [Matrix.mul_apply, Matrix.one_apply]
   by_cases haa : a = a'
   · subst haa
-    rw [ite_eq_left rfl]
-    rw [Fintype.sum_eq_single (Value.inr a)]
+    rw [ite_eq_left rfl, Fintype.sum_eq_single (Value.inr a)]
     · simp [rightMatrix, rightAmplitude]
     · intro b hb
       cases b with
@@ -344,8 +341,7 @@ theorem Value.univ_bit : (Finset.univ : Finset (Value Bit)) =
 /-- A sum over the two values of `Bit`. -/
 theorem Value.sum_bit {α : Type*} [AddCommMonoid α] (f : Value Bit → α) :
     (∑ v, f v) = f (Value.inl .unit : Value Bit) + f (Value.inr .unit : Value Bit) := by
-  rw [Value.univ_bit]
-  rw [Finset.sum_insert (by decide), Finset.sum_singleton, add_comm]
+  rw [Value.univ_bit, Finset.sum_insert (by decide), Finset.sum_singleton, add_comm]
 
 theorem gate_inl_inl (θ φ ρ : RealConstant) :
     gateAmplitude θ φ ρ (.inl .unit) (.inl .unit) = (Real.cos (θ.eval / 2) : ℂ) := rfl
@@ -377,15 +373,13 @@ theorem exp_mul_star (r : ℝ) :
 theorem exp_mul_star_exp_add (φ ρ : ℝ) :
     Complex.exp (Complex.I * (φ:ℂ)) * star (Complex.exp (Complex.I * ((φ:ℂ)+(ρ:ℂ))))
       = star (Complex.exp (Complex.I * (ρ:ℂ))) := by
-  rw [show ((φ:ℂ)+(ρ:ℂ)) = ((φ+ρ:ℝ):ℂ) by push_cast; ring]
-  rw [star_exp_neg (φ+ρ), star_exp_neg ρ, ← Complex.exp_add]
+  rw [show ((φ:ℂ)+(ρ:ℂ)) = ((φ+ρ:ℝ):ℂ) by push_cast; ring, star_exp_neg (φ+ρ), star_exp_neg ρ, ← Complex.exp_add]
   congr 1; push_cast; ring
 
 theorem exp_add_mul_star_exp (φ ρ : ℝ) :
     Complex.exp (Complex.I * ((φ:ℂ)+(ρ:ℂ))) * star (Complex.exp (Complex.I * (φ:ℂ)))
       = Complex.exp (Complex.I * (ρ:ℂ)) := by
-  rw [show ((φ:ℂ)+(ρ:ℂ)) = ((φ+ρ:ℝ):ℂ) by push_cast; ring]
-  rw [star_exp_neg φ, ← Complex.exp_add]
+  rw [show ((φ:ℂ)+(ρ:ℂ)) = ((φ+ρ:ℝ):ℂ) by push_cast; ring, star_exp_neg φ, ← Complex.exp_add]
   congr 1; push_cast; ring
 
 theorem unit_mul_star (u : ℂ) (hu : u * star u = 1) (s : ℂ) :
@@ -413,15 +407,13 @@ theorem neg_exp_mul_star (r : ℝ) :
 theorem offdiag_inl_inr (c s eφ eφρ eρ : ℂ) (hc : star c = c) (hs : star s = s)
     (h : eφ * star eφρ = star eρ) :
     c * star ((-eρ) * s) + (eφ * s) * star (eφρ * c) = 0 := by
-  rw [neg_mul, star_neg, star_mul, star_mul, hc, hs]
-  rw [show (eφ*s)*(c*star eφρ) = (s*c)*(eφ*star eφρ) by ring, h]
+  rw [neg_mul, star_neg, star_mul, star_mul, hc, hs, show (eφ*s)*(c*star eφρ) = (s*c)*(eφ*star eφρ) by ring, h]
   ring
 
 theorem offdiag_inr_inl (c s eφ eφρ eρ : ℂ) (hc : star c = c) (hs : star s = s)
     (h : eφρ * star eφ = eρ) :
     ((-eρ) * s) * star c + (eφρ * c) * star (eφ * s) = 0 := by
-  rw [neg_mul, hc, star_mul, hs]
-  rw [show (eφρ*c)*(s*star eφ) = (c*s)*(eφρ*star eφ) by ring, h]
+  rw [neg_mul, hc, star_mul, hs, show (eφρ*c)*(s*star eφ) = (c*s)*(eφρ*star eφ) by ring, h]
   ring
 
 theorem gateMatrix_unitary (θ φ ρ : RealConstant) :
@@ -505,8 +497,7 @@ theorem coherentMatrix_rphase {Δ : Context} {e : Expression} {T : DataType}
 
 theorem scalar_hc (a b : ℂ) (ha : a * star a = 1) (hb : b * star b = 1) :
     (a-b) * star (a-b) = -(b * star (a-b) + (a-b) * star b) := by
-  rw [star_sub]
-  rw [show (a - b) * (star a - star b) = a*star a - a*star b - b*star a + b*star b by ring]
+  rw [star_sub, show (a - b) * (star a - star b) = a*star a - a*star b - b*star a + b*star b by ring]
   rw [show -(b * (star a - star b) + (a - b) * star b)
         = -b*star a - a*star b + b*star b + b*star b by ring]
   rw [ha, hb]
@@ -523,11 +514,7 @@ theorem rphase_expand {T : Type*} [Fintype T] [DecidableEq T]
     Matrix.conjTranspose_one, hP]
   rw [Matrix.add_mul, Matrix.mul_add, Matrix.mul_add]
   simp only [Matrix.smul_mul, Matrix.mul_smul, Matrix.one_mul, Matrix.mul_one, smul_smul]
-  rw [show star b * b = 1 from by rw [mul_comm]; exact hb]
-  rw [show star (a - b) * b = b * star (a - b) from mul_comm _ _]
-  rw [show star b * (a - b) = (a - b) * star b from mul_comm _ _]
-  rw [show star (a - b) * (a - b) = (a - b) * star (a - b) from mul_comm _ _]
-  rw [hc]
+  rw [show star b * b = 1 from by rw [mul_comm]; exact hb, show star (a - b) * b = b * star (a - b) from mul_comm _ _, show star b * (a - b) = (a - b) * star b from mul_comm _ _, show star (a - b) * (a - b) = (a - b) * star (a - b) from mul_comm _ _, hc]
   module
 
 /-- A relative-phase operator `b·1 + (a-b)·P` with `|a| = |b| = 1` and
@@ -539,8 +526,7 @@ theorem rphase_contraction {T : Type*} [Fintype T] [DecidableEq T]
     (b • (1 : Matrix T T ℂ) + (a - b) • P) *
       Matrix.conjTranspose (b • (1 : Matrix T T ℂ) + (a - b) • P) ≤ 1 := by
   have hc := scalar_hc a b ha hb
-  rw [rphase_expand P hP a b hb hc]
-  rw [Matrix.le_iff]
+  rw [rphase_expand P hP a b hb hc, Matrix.le_iff]
   have hnorm : ‖P‖ ≤ 1 := (CStarAlgebra.norm_le_one_iff_of_nonneg P hP0).mpr hP1
   have hsq : (P - P * P).PosSemidef :=
     Matrix.le_iff.mp (CStarAlgebra.mul_self_le_of_nonneg_of_norm_le_one hP0 hnorm)
@@ -645,8 +631,7 @@ theorem isKraus_pureQVar {Γ : Context} {x : Variable} {T : DataType}
         simp only [pureAmplitude.eq_4, Valuation.singleton]
         by_cases hab : a = b
         · subst hab
-          rw [ite_eq_left rfl]
-          rw [Fintype.sum_eq_single a]
+          rw [ite_eq_left rfl, Fintype.sum_eq_single a]
           · rw [ite_eq_left rfl]; simp
           · intro v hv
             rw [ite_eq_right hv]; simp
@@ -1148,9 +1133,7 @@ theorem partialTraceT_try {Δ₀ Δ₁ : Context} {e₀ e₁ : Expression} {T : 
           exact (Valuation.splitEquiv Δ₀ Δ₁).injective hsplit
         · rw [ite_eq_right h2]; ring
       · rw [ite_eq_right h1]; ring
-  rw [hδ]
-  rw [Finset.sum_add_distrib]
-  rw [← Finset.mul_sum, ← Finset.mul_sum]
+  rw [hδ, Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum]
   ring
 
 theorem isTNI_mixedTry {Δ₀ Δ₁ : Context} {e₀ e₁ : Expression} {T : DataType}
@@ -1644,8 +1627,7 @@ theorem MixedKernel_try {Δ0 Δ1 : Context} {e0 e1 : Expression} {T : DataType}
   have hC : ((if τ.split.1 = τ'.split.1 then (1:ℂ) else 0) - ∑ w, mixedAmplitude d0 τ.split.1 τ'.split.1 w w)
       = tryC d0 τ.split.1 τ'.split.1 := by
     simp only [tryC, Matrix.sub_apply, Matrix.one_apply, partialTraceT, MixedKernel]
-  rw [hC]
-  rw [mul_comm]
+  rw [hC, mul_comm]
 
 theorem MixedKernel_posSemidef_try {Δ0 Δ1 : Context} {e0 e1 : Expression} {T : DataType}
     (hΔ : Context.WellFormed (Δ0 ++ Δ1))

@@ -105,8 +105,7 @@ theorem IsKraus.submatrix_injective {X X' Y : Type*}
   rw [Matrix.le_iff] at h ⊢
   have hgram : ((M.submatrix f id) * (M.submatrix f id).conjTranspose)
       = (M * M.conjTranspose).submatrix f f := by
-    rw [Matrix.conjTranspose_submatrix]
-    rw [Matrix.submatrix_mul M M.conjTranspose f id f (Function.bijective_id)]
+    rw [Matrix.conjTranspose_submatrix, Matrix.submatrix_mul M M.conjTranspose f id f (Function.bijective_id)]
   have hsub : ((1 : Matrix X X ℂ) - M * M.conjTranspose).submatrix f f
       = 1 - (M * M.conjTranspose).submatrix f f := by
     ext i j
@@ -300,8 +299,7 @@ theorem ctrl_block_norm_le
                 rw [← Finset.sum_add_distrib]
                 apply Finset.sum_congr rfl
                 intro u _
-                rw [rowReal, rowReal, BranchDerivation.patterns, List.map_cons, List.sum_cons]
-                rw [mul_add]
+                rw [rowReal, rowReal, BranchDerivation.patterns, List.map_cons, List.sum_cons, mul_add]
                 simp only [Pattern.mat, PureMatrix]
 
 theorem ctrl_block_isKraus
