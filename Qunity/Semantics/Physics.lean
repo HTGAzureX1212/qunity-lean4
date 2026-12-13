@@ -7175,4 +7175,26 @@ theorem IsKraus.submatrix_injective {X X' Y : Type*}
   rw [hgram, ← hsub]
   exact h.submatrix f
 
+/-- Appending on the left is injective. -/
+theorem Valuation.append_left_injective {Γ Δ : Context} :
+    ∀ (δ : Valuation Γ) {a a' : Valuation Δ}, δ.append a = δ.append a' → a = a' := by
+  intro δ
+  induction δ with
+  | nil => intro a a' h; exact h
+  | cons v δ ih =>
+      intro a a' h
+      exact ih (Valuation.cons.inj h).2
+
+/-- The fixed-erased-context block of a branch-body matrix is Kraus: it is the
+input submatrix `a ↦ δ.append a` of the (Kraus) body matrix. -/
+theorem bodyBlock_kraus {Γ Γ' Δ Δ' Γⱼ : Context} {e' : Expression} {T' : DataType}
+    (dBody : PureDerivation (Γ ++ Γ' ++ Γⱼ) (Δ ++ Δ') e' T')
+    (σ : Valuation (Γ ++ Γ')) (σⱼ : Valuation Γⱼ) (δ : Valuation Δ)
+    (h : IsKraus (PureMatrix dBody (σ.append σⱼ))) :
+    IsKraus (fun (a : Valuation Δ') (v : Value T') =>
+      pureAmplitude dBody (σ.append σⱼ) (δ.append a) v) :=
+  h.submatrix_injective (fun a => δ.append a)
+    (fun _ _ he => Valuation.append_left_injective δ he)
+
+
 end Qunity
