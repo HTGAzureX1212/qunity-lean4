@@ -7301,4 +7301,93 @@ def BranchBodyKraus :
   | _, _, _, _, _, _, _, .cons _ dBody b', σ =>
       (∀ σⱼ, IsKraus (PureMatrix dBody (σ.append σⱼ))) ∧ BranchBodyKraus b' σ
 
+theorem ctrl_block_norm_le
+    {Γ Γ' Δ Δ' : Context} {l : List ((Expression × Expression) × Context)}
+    {T T' : DataType}
+    (dB : BranchDerivation Γ Γ' Δ Δ' l T T')
+    (σ : Valuation (Γ ++ Γ')) (δ : Valuation Δ) (prob : Value T → ℂ)
+    (hprob : ∀ u, 0 ≤ prob u)
+    (hbasis : ∀ p ∈ dB.patterns, p.Basis)
+    (hbody : BranchBodyKraus dB σ) :
+    ‖blockOf dB σ δ prob‖ ≤ ∑ u, (prob u).re * rowReal dB.patterns u := by
+  suffices h : ∀ n, ∀ {l : List ((Expression × Expression) × Context)}
+      (d : BranchDerivation Γ Γ' Δ Δ' l T T'), d.depth ≤ n →
+      (∀ p ∈ d.patterns, p.Basis) → BranchBodyKraus d σ →
+      ‖blockOf d σ δ prob‖ ≤ ∑ u, (prob u).re * rowReal d.patterns u by
+    exact h dB.depth dB (le_refl _) hbasis hbody
+  intro n
+  induction n with
+  | zero =>
+      intro l d hd hbasis dbody
+      cases d with
+      | nil =>
+          rw [show blockOf (BranchDerivation.nil Γ Γ' Δ Δ' T T') σ δ prob = 0 from by
+            ext a v; simp only [blockOf, branchAmplitude.eq_1, Matrix.zero_apply]]
+          simp [rowReal, BranchDerivation.patterns]
+      | cons dPat dBody b' => simp only [BranchDerivation.depth] at hd; omega
+  | succ n ih =>
+      intro l d hd hbasis dbody
+      cases d with
+      | nil =>
+          rw [show blockOf (BranchDerivation.nil Γ Γ' Δ Δ' T T') σ δ prob = 0 from by
+            ext a v; simp only [blockOf, branchAmplitude.eq_1, Matrix.zero_apply]]
+          simp [rowReal, BranchDerivation.patterns]
+      | cons dPat dBody b' =>
+          rename_i Γⱼ eⱼ eⱼ' l'
+          simp only [BranchDerivation.depth] at hd
+          obtain ⟨hbody_head, hbody_tail⟩ := dbody
+          have hbasis_head : (⟨Γⱼ, eⱼ, dPat⟩ : Pattern T).Basis :=
+            hbasis ⟨Γⱼ, eⱼ, dPat⟩ (by
+              show (⟨Γⱼ, eⱼ, dPat⟩ : Pattern T) ∈
+                (BranchDerivation.cons dPat dBody b').patterns
+              exact List.mem_cons_self)
+          have hbasis_tail : ∀ p ∈ b'.patterns, p.Basis :=
+            fun p hp => hbasis p (by
+              show p ∈ (BranchDerivation.cons dPat dBody b').patterns
+              exact List.mem_cons_of_mem _ hp)
+          have heq : blockOf (BranchDerivation.cons dPat dBody b') σ δ prob =
+              headBlock dPat dBody σ δ prob + blockOf b' σ δ prob := by
+            ext a v
+            simp only [blockOf, headBlock, Matrix.add_apply, branchAmplitude.eq_2]
+          calc ‖blockOf (BranchDerivation.cons dPat dBody b') σ δ prob‖
+              = ‖headBlock dPat dBody σ δ prob + blockOf b' σ δ prob‖ := by rw [heq]
+            _ ≤ ‖headBlock dPat dBody σ δ prob‖ + ‖blockOf b' σ δ prob‖ := norm_add_le _ _
+            _ ≤ (∑ u, (prob u).re * (∑ σⱼ, (pureAmplitude dPat .nil σⱼ u).re))
+                  + (∑ u, (prob u).re * rowReal b'.patterns u) := by
+                apply add_le_add
+                · exact headBlock_norm_le dPat dBody σ δ prob hprob
+                    (fun σⱼ u => hbasis_head σⱼ u)
+                    (fun σⱼ => bodyBlock_kraus dBody σ σⱼ δ (hbody_head σⱼ))
+                · exact ih b' (by omega) hbasis_tail hbody_tail
+            _ = ∑ u, (prob u).re * rowReal (BranchDerivation.cons dPat dBody b').patterns u := by
+                rw [← Finset.sum_add_distrib]
+                apply Finset.sum_congr rfl
+                intro u _
+                rw [rowReal, rowReal, BranchDerivation.patterns, List.map_cons, List.sum_cons]
+                rw [mul_add]
+                simp only [Pattern.mat, PureMatrix]
+
+
+theorem ctrl_block_isKraus
+    {Γ Γ' Δ Δ' : Context} {l : List ((Expression × Expression) × Context)}
+    {T T' : DataType}
+    (dB : BranchDerivation Γ Γ' Δ Δ' l T T')
+    (σ : Valuation (Γ ++ Γ')) (δ : Valuation Δ) (prob : Value T → ℂ)
+    (hprob : ∀ u, 0 ≤ prob u)
+    (hprob_sum : (∑ u, (prob u).re) ≤ 1)
+    (hbasis : ∀ p ∈ dB.patterns, p.Basis)
+    (hrow : ∀ u, rowReal dB.patterns u ≤ 1)
+    (hbody : BranchBodyKraus dB σ) :
+    IsKraus (blockOf dB σ δ prob) := by
+  apply isKraus_of_norm
+  calc ‖blockOf dB σ δ prob‖
+      ≤ ∑ u, (prob u).re * rowReal dB.patterns u :=
+        ctrl_block_norm_le dB σ δ prob hprob hbasis hbody
+    _ ≤ ∑ u, (prob u).re * 1 := by
+        apply Finset.sum_le_sum
+        intro u _
+        exact mul_le_mul_of_nonneg_left (hrow u) (hprob u).1
+    _ = ∑ u, (prob u).re := by simp
+    _ ≤ 1 := hprob_sum
+
 end Qunity
