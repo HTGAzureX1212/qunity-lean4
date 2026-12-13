@@ -6692,4 +6692,190 @@ theorem binding_ctrl_align {x : Variable} {Tx Tctrl T' : DataType}
             rw [pureAmplitude.eq_7]
             exact hzero' (Valuation.reorder hpΓ σ) (Valuation.reorder hpΔ τ) v
 
+def ErasesSemA (x : Variable) (T' : DataType) (bs : List Expression) : Prop :=
+  ∃ (Tx : DataType) (proj : Value T' → Value Tx),
+    (∀ (e : Expression), e ∈ bs → ∀ {Γc Γq : Context}
+      (d : PureDerivation Γc Γq e T') (_hx : (x, Tx) ∈ Γq),
+      d.Hygienic → Supp d x Tx proj) ∧
+    (∀ (e : Expression), e ∈ bs → ∀ {Γc Γq : Context}
+      (d : PureDerivation Γc Γq e T'), x ∉ Context.dom Γc → x ∉ d.branchNames →
+      (x, Tx) ∈ Γq ∨ ∀ (σ : Valuation Γc) (τ : Valuation Γq) (v : Value T'),
+        pureAmplitude d σ τ v = 0)
+
+theorem Erases.sem_align {x : Variable} {T' : DataType} {bs : List Expression}
+    (h : Erases x T' bs) : ErasesSemA x T' bs := by
+  induction h with
+  | erasesVar n T =>
+      obtain ⟨proj, hp⟩ := supp_var x T n
+      exact ⟨T, proj,
+        (fun e he Γc Γq d hx hh => hp e he d hx),
+        binding_var_align x T n⟩
+  | erasesGphase T l1 e0 l2 γ h_inner ih =>
+      obtain ⟨Tx, proj, hsupp, halign⟩ := ih
+      exact ⟨Tx, proj,
+        (fun e he Γc Γq d hx hh => supp_gphase proj hsupp e he d hx hh),
+        binding_gphase_align halign⟩
+  | erasesCtrl T T' e l l1 l2 h_inner ih =>
+      obtain ⟨Tx, proj, hsupp, halign⟩ := ih
+      refine ⟨Tx, proj, ?_, ?_⟩
+      · intro e0 he0 Γc Γq d hx hh
+        simp only [List.mem_append, List.mem_cons] at he0
+        rcases he0 with he0 | rfl | he0
+        · exact hsupp e0 (List.mem_append_left _ (List.mem_append_left _ he0)) d hx hh
+        · exact supp_ctrl (lB := l) proj
+            (fun b hb Γc' Γq' db hx' hh' =>
+              hsupp b (List.mem_append_left _ (List.mem_append_right _ hb)) db hx' hh') d hx hh
+        · exact hsupp e0 (List.mem_append_right _ he0) d hx hh
+      · intro e0 he0 Γc Γq d hx hb
+        simp only [List.mem_append, List.mem_cons] at he0
+        rcases he0 with he0 | rfl | he0
+        · exact halign e0 (List.mem_append_left _ (List.mem_append_left _ he0)) d hx hb
+        · exact binding_ctrl_align (lB := l)
+            (fun e' he' Γc' Γq' db hx' hb' =>
+              halign e' (List.mem_append_left _ (List.mem_append_right _ he')) db hx' hb') d hx hb
+        · exact halign e0 (List.mem_append_right _ he0) d hx hb
+  | erasesPair0 T₀ T₁ l h_inner ih =>
+      obtain ⟨Tx, proj0, hsupp, halign⟩ := ih
+      refine ⟨Tx, (fun v => proj0 v.unpair.1), ?_, ?_⟩
+      · intro e he Γc Γq d hx hh
+        simp only [List.mem_map] at he
+        obtain ⟨p, hp, rfl⟩ := he
+        exact supp_pair0 proj0
+          (fun a ha Γc' Γq' da hx' hh' => hsupp a ha da hx' hh')
+          (List.mem_map.mpr ⟨p, hp, rfl⟩)
+          (Erases.shape h_inner p.1 (List.mem_map.mpr ⟨p, hp, rfl⟩)) d hx hh
+      · exact binding_pair0_align halign
+  | erasesPair1 T₀ T₁ l h_inner ih =>
+      obtain ⟨Tx, proj1, hsupp, halign⟩ := ih
+      refine ⟨Tx, (fun v => proj1 v.unpair.2), ?_, ?_⟩
+      · intro e he Γc Γq d hx hh
+        simp only [List.mem_map] at he
+        obtain ⟨p, hp, rfl⟩ := he
+        exact supp_pair1 proj1
+          (fun b hb Γc' Γq' db hx' hh' => hsupp b hb db hx' hh')
+          (List.mem_map.mpr ⟨p, hp, rfl⟩)
+          (Erases.shape h_inner p.2 (List.mem_map.mpr ⟨p, hp, rfl⟩)) d hx hh
+      · exact binding_pair1_align halign
+
+theorem ctrl_diag_of_erases
+    {Γ Γ' Δ Δ' : Context} {l : List ((Expression × Expression) × Context)}
+    {e : Expression} {T T' : DataType}
+    (hWF : Context.WellFormed (Γ ++ Γ' ++ Δ ++ Δ'))
+    (dMix : MixedDerivation (Γ ++ Δ) e T)
+    (hO : Ortho T (l.map (Prod.fst ∘ Prod.fst)))
+    (dB : BranchDerivation Γ Γ' Δ Δ' l T T')
+    (hE : ∀ x, x ∈ Context.dom Δ → Erases x T' (l.map (Prod.snd ∘ Prod.fst)))
+    (σ : Valuation (Γ ++ Γ'))
+    (hh : (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE).Hygienic) :
+    ∀ (δ δ' : Valuation Δ), δ ≠ δ' → ∀ (a a' : Valuation Δ'),
+      ∑ v : Value T',
+        PureMatrix (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE) σ (δ.append a) v *
+        star (PureMatrix (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE) σ (δ'.append a') v) = 0 := by
+  let d := PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE
+  let probD : Valuation Δ → Value T → ℂ := fun δ u =>
+    mixedAmplitude dMix
+      ((Valuation.split (Γ := Γ) (Δ := Γ') σ).1.append δ)
+      ((Valuation.split (Γ := Γ) (Δ := Γ') σ).1.append δ) u u
+  have hprob : ∀ (δ : Valuation Δ) (a : Valuation Δ'),
+      (Valuation.split (Γ := Δ) (Δ := Δ') (δ.append a)).1 = δ := by
+    intro δ a; rw [Valuation.split_append]
+  have hamp : ∀ (δ : Valuation Δ) (a : Valuation Δ') (v : Value T'),
+      PureMatrix d σ (δ.append a) v = branchAmplitude dB (probD δ) σ (δ.append a) v := by
+    intro δ a v
+    rw [PureMatrix, pureAmplitude.eq_8]
+    congr 1
+    funext u
+    rw [hprob δ a]
+  have hΔΔ' : Context.WellFormed (Δ ++ Δ') := Context.WellFormed.of_append_right4 hWF
+  have hΔ : Context.WellFormed Δ := (Context.concatenation_well_formed_iff_disjoint.mp hΔΔ').1
+  have hΔnodup : Δ.Nodup := Context.WellFormed.nodup hΔ
+  have hΔdisjΔ' : Context.Disjoint Δ Δ' :=
+    (Context.concatenation_well_formed_iff_disjoint.mp hΔΔ').2.2
+  have hhb : dB.HygienicBodies := PureDerivation.ctrl_branchHygienic hh
+  have hdisjd : Context.Disjoint (Γ ++ Γ') (Δ ++ Δ') := PureDerivation.disjoint d
+  intro δ δ' hne a a'
+  have hex : ∃ (x : Variable) (S : DataType), (x, S) ∈ Δ ∧
+      Valuation.lookup δ x S ≠ Valuation.lookup δ' x S := by
+    by_contra h
+    apply hne
+    apply Valuation.ext hΔnodup
+    intro x S hxS
+    by_contra hne2
+    exact h ⟨x, S, hxS, hne2⟩
+  obtain ⟨x, S, hxS, hneS⟩ := hex
+  have hxdom : x ∈ Context.dom Δ :=
+    (Context.mem_dom_iff_in_context x Δ).mpr (List.mem_map.mpr ⟨(x, S), hxS, rfl⟩)
+  -- alignment witness from the Erases sem
+  obtain ⟨Tx, proj, hsupp, halign⟩ := Erases.sem_align (hE x hxdom)
+  -- x is not in the ctrl's classical context, and not a branch-local name
+  have hxΓ : x ∉ Context.dom (Γ ++ Γ') := by
+    intro hxG
+    exact hdisjd ((Context.mem_dom_iff_in_context x (Γ ++ Γ')).mp hxG)
+      (List.mem_map.mpr ⟨(x, S), List.mem_append_left _ hxS, rfl⟩)
+  have hbnd : x ∉ d.branchNames := by
+    intro hc
+    exact (Finset.disjoint_left.mp hh.2) hc
+      (Finset.mem_union_right _ ((Context.mem_dom_iff_in_context x (Δ ++ Δ')).mpr
+        (List.mem_map.mpr ⟨(x, S), List.mem_append_left _ hxS, rfl⟩)))
+  by_cases hmem : (x, Tx) ∈ (Δ ++ Δ')
+  · -- membership: reduce to ctrl_diag_of_support's pointwise argument
+    have hxTΔ : (x, Tx) ∈ Δ := by
+      rcases List.mem_append.mp hmem with h | h
+      · exact h
+      · exfalso
+        exact hΔdisjΔ' (List.mem_map.mpr ⟨(x, S), hxS, rfl⟩)
+          (List.mem_map.mpr ⟨(x, Tx), h, rfl⟩)
+    have hTxS : Tx = S := Context.WellFormed.binding_unique hΔ hxTΔ hxS
+    have hne_x : Valuation.lookup δ x Tx ≠ Valuation.lookup δ' x Tx := by
+      rw [hTxS]; exact hneS
+    have H : ∀ {Γⱼ : Context} {eⱼ' : Expression}
+        (dBody : PureDerivation (Γ ++ Γ' ++ Γⱼ) (Δ ++ Δ') eⱼ' T'),
+        eⱼ' ∈ l.map (Prod.snd ∘ Prod.fst) → dBody.Hygienic →
+        ∀ (σ' : Valuation (Γ ++ Γ' ++ Γⱼ)) (τ' : Valuation (Δ ++ Δ')) (v' : Value T'),
+          pureAmplitude dBody σ' τ' v' ≠ 0 → Valuation.lookup τ' x Tx = some (proj v') := by
+      intro Γⱼ eⱼ' dBody hmem' hbodhyg σ' τ' v' hamp'
+      exact hsupp eⱼ' hmem' dBody hmem hbodhyg σ' τ' v' hamp'
+    apply Finset.sum_eq_zero
+    intro v _
+    by_cases h1 : branchAmplitude dB (probD δ) σ (δ.append a) v = 0
+    · rw [hamp δ a v, hamp δ' a' v, h1, zero_mul]
+    · by_cases h2 : branchAmplitude dB (probD δ') σ (δ'.append a') v = 0
+      · rw [hamp δ a v, hamp δ' a' v, h2, star_zero, mul_zero]
+      · have hl1 := branchAmplitude_support x Tx proj dB (probD δ) hhb H σ (δ.append a) v h1
+        have hl2 := branchAmplitude_support x Tx proj dB (probD δ') hhb H σ (δ'.append a') v h2
+        rw [Valuation.lookup_append_left _ _ hxTΔ] at hl1
+        rw [Valuation.lookup_append_left _ _ hxTΔ] at hl2
+        exact absurd (hl1.trans hl2.symm) hne_x
+  · -- no membership: the whole ctrl amplitude is identically zero
+    have hzero : ∀ (σ : Valuation (Γ ++ Γ')) (τ : Valuation (Δ ++ Δ')) (v : Value T'),
+        pureAmplitude d σ τ v = 0 := by
+      rcases binding_ctrl_align (lB := l.map Prod.fst)
+        (fun e' he' Γc' Γq' db hx' hb' =>
+          halign e' (by simpa [List.map_map] using he') db hx' hb') d hxΓ hbnd with h | h
+      · exact absurd h hmem
+      · exact h
+    apply Finset.sum_eq_zero
+    intro v _
+    rw [show PureMatrix d σ (δ.append a) v = 0 from hzero σ (δ.append a) v,
+      show PureMatrix d σ (δ'.append a') v = 0 from hzero σ (δ'.append a') v, zero_mul]
+
+
+def CtrlDiagHyg : Prop :=
+  ∀ {Γ Γ' Δ Δ' : Context} {l : List ((Expression × Expression) × Context)}
+    {e : Expression} {T T' : DataType}
+    (hWF : Context.WellFormed (Γ ++ Γ' ++ Δ ++ Δ'))
+    (dMix : MixedDerivation (Γ ++ Δ) e T)
+    (hO : Ortho T (l.map (Prod.fst ∘ Prod.fst)))
+    (dB : BranchDerivation Γ Γ' Δ Δ' l T T')
+    (hE : ∀ x, x ∈ Context.dom Δ → Erases x T' (l.map (Prod.snd ∘ Prod.fst)))
+    (σ : Valuation (Γ ++ Γ'))
+    (hh : (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE).Hygienic),
+    ∀ (δ δ' : Valuation Δ), δ ≠ δ' → ∀ (a a' : Valuation Δ'),
+      ∑ v : Value T',
+        PureMatrix (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE) σ (δ.append a) v *
+        star (PureMatrix (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE) σ (δ'.append a') v) = 0
+
+theorem ctrlDiagHyg : CtrlDiagHyg :=
+  fun hWF dMix hO dB hE σ hh => ctrl_diag_of_erases hWF dMix hO dB hE σ hh
+
 end Qunity
