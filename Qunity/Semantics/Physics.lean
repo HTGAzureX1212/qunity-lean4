@@ -6537,4 +6537,159 @@ theorem binding_pair1_align {x : Variable} {Tx T₀ T₁ : DataType}
             rw [pureAmplitude.eq_7]
             exact hzero' (Valuation.reorder hpΓ σ) (Valuation.reorder hpΔ τ) v
 
+theorem branchAmplitude_align {Γ Γ' Δ Δ' : Context} {T T' : DataType}
+    {l : List ((Expression × Expression) × Context)}
+    (x : Variable) (Tx : DataType)
+    (dB : BranchDerivation Γ Γ' Δ Δ' l T T') (prob : Value T → ℂ)
+    (hbn : x ∉ dB.branchNames)
+    (H : ∀ {Γⱼ : Context} {eⱼ' : Expression}
+        (dBody : PureDerivation (Γ ++ Γ' ++ Γⱼ) (Δ ++ Δ') eⱼ' T'),
+        eⱼ' ∈ l.map (Prod.snd ∘ Prod.fst) → x ∉ Context.dom Γⱼ →
+        x ∉ dBody.branchNames →
+        (x, Tx) ∈ (Δ ++ Δ') ∨ ∀ (σ : Valuation (Γ ++ Γ' ++ Γⱼ))
+          (τ : Valuation (Δ ++ Δ')) (v : Value T'), pureAmplitude dBody σ τ v = 0) :
+    (x, Tx) ∈ (Δ ++ Δ') ∨
+      ∀ (σ : Valuation (Γ ++ Γ')) (τ : Valuation (Δ ++ Δ')) (v : Value T'),
+        branchAmplitude dB prob σ τ v = 0 := by
+  by_cases hmem : (x, Tx) ∈ (Δ ++ Δ')
+  · exact Or.inl hmem
+  · right
+    have aux : ∀ n, ∀ {l : List ((Expression × Expression) × Context)}
+        (dB : BranchDerivation Γ Γ' Δ Δ' l T T'), dB.depth ≤ n →
+        x ∉ dB.branchNames →
+        (∀ {Γⱼ : Context} {eⱼ' : Expression}
+          (dBody : PureDerivation (Γ ++ Γ' ++ Γⱼ) (Δ ++ Δ') eⱼ' T'),
+          eⱼ' ∈ l.map (Prod.snd ∘ Prod.fst) → x ∉ Context.dom Γⱼ →
+          x ∉ dBody.branchNames → ∀ (σ : Valuation (Γ ++ Γ' ++ Γⱼ))
+            (τ : Valuation (Δ ++ Δ')) (v : Value T'), pureAmplitude dBody σ τ v = 0) →
+        ∀ (σ : Valuation (Γ ++ Γ')) (τ : Valuation (Δ ++ Δ')) (v : Value T'),
+          branchAmplitude dB prob σ τ v = 0 := by
+      intro n
+      induction n with
+      | zero =>
+          intro l dB hd hbn H σ τ v
+          cases dB with
+          | nil => rw [branchAmplitude.eq_1]
+          | cons dPat dBody b' => simp only [BranchDerivation.depth] at hd; omega
+      | succ n ih =>
+          intro l dB hd hbn H σ τ v
+          cases dB with
+          | nil => rw [branchAmplitude.eq_1]
+          | cons dPat dBody b' =>
+              rename_i Γⱼ eⱼ eⱼ' l'
+              simp only [BranchDerivation.depth] at hd
+              rw [branchAmplitude.eq_2]
+              have hun : (BranchDerivation.cons dPat dBody b').branchNamesList =
+                  (((Γⱼ.map Prod.fst) ++ dPat.branchNamesList) ++ dBody.branchNamesList)
+                    ++ b'.branchNamesList := rfl
+              have hxlist : x ∉ (((Γⱼ.map Prod.fst) ++ dPat.branchNamesList)
+                    ++ dBody.branchNamesList) ++ b'.branchNamesList := by
+                rw [← hun]
+                simpa only [BranchDerivation.branchNames, List.mem_toFinset] using hbn
+              have hxΓj_map : x ∉ Γⱼ.map Prod.fst := fun hc =>
+                hxlist (List.mem_append_left _ (List.mem_append_left _
+                  (List.mem_append_left _ hc)))
+              have hxΓj : x ∉ Context.dom Γⱼ := by
+                simpa only [Context.mem_dom_iff_in_context] using hxΓj_map
+              have hxbody_list : x ∉ dBody.branchNamesList := fun hc =>
+                hxlist (List.mem_append_left _ (List.mem_append_right _ hc))
+              have hxbody : x ∉ dBody.branchNames := by
+                simpa only [PureDerivation.branchNames, List.mem_toFinset] using hxbody_list
+              have hbody : ∀ (σⱼ : Valuation _),
+                  pureAmplitude dBody (σ.append σⱼ) τ v = 0 :=
+                fun σⱼ => H dBody (by simp) hxΓj hxbody (σ.append σⱼ) τ v
+              have hhead : (List.map (fun u =>
+                    prob u * (List.map (fun σⱼ =>
+                      star (pureAmplitude dPat Valuation.nil σⱼ u) *
+                        pureAmplitude dBody (σ.append σⱼ) τ v)
+                      (Valuation.enum _)).sum) (Value.enum T)).sum = 0 := by
+                simp [hbody]
+              rw [hhead, zero_add]
+              have hbn' : x ∉ b'.branchNames := by
+                simpa only [BranchDerivation.branchNames, List.mem_toFinset] using
+                  (fun hc => hxlist (List.mem_append_right _ hc))
+              exact ih b' (by omega) hbn' (fun dBody' hb' hxj hxbd σ' τ' v' =>
+                H dBody' (List.mem_cons_of_mem _ hb') hxj hxbd σ' τ' v') σ τ v
+    apply aux dB.depth dB (le_refl _) hbn
+    intro Γⱼ eⱼ' dBody hb hxj hxbd σ' τ' v'
+    rcases H dBody hb hxj hxbd with h | h
+    · exact absurd h hmem
+    · exact h σ' τ' v'
+
+theorem binding_ctrl_align {x : Variable} {Tx Tctrl T' : DataType}
+    {e0 : Expression} {lB : List (Expression × Expression)}
+    (halign : ∀ (e' : Expression), e' ∈ lB.map Prod.snd →
+      ∀ {Γc Γq : Context} (dBody : PureDerivation Γc Γq e' T'),
+        x ∉ Context.dom Γc → x ∉ dBody.branchNames →
+        (x, Tx) ∈ Γq ∨ ∀ (σ : Valuation Γc) (τ : Valuation Γq) (v : Value T'),
+          pureAmplitude dBody σ τ v = 0) :
+    ∀ {Γc Γq : Context}
+      (d : PureDerivation Γc Γq (.coherentControl e0 Tctrl lB T') T'),
+      x ∉ Context.dom Γc → x ∉ d.branchNames →
+      (x, Tx) ∈ Γq ∨ ∀ (σ : Valuation Γc) (τ : Valuation Γq) (v : Value T'),
+        pureAmplitude d σ τ v = 0 := by
+  intro Γc Γq d hx hb
+  suffices h : ∀ m, ∀ {Γc Γq : Context}
+      (d : PureDerivation Γc Γq (.coherentControl e0 Tctrl lB T') T'),
+      d.depth ≤ m → x ∉ Context.dom Γc → x ∉ d.branchNames →
+      (x, Tx) ∈ Γq ∨ ∀ (σ : Valuation Γc) (τ : Valuation Γq) (v : Value T'),
+        pureAmplitude d σ τ v = 0 by
+    exact h d.depth d (le_refl _) hx hb
+  intro m
+  induction m with
+  | zero =>
+      intro Γc Γq d hd hx hb
+      cases d <;> simp only [PureDerivation.depth] at hd <;> omega
+  | succ m ih =>
+      intro Γc Γq d hd hx hb
+      cases d with
+      | hasTypeCtrl Γ Γ' Δ Δ' l _ _ _ hWF dMix hO dB hE =>
+          -- the expression index forces lB = l.map fst
+          by_cases hmem : (x, Tx) ∈ (Δ ++ Δ')
+          · exact Or.inl hmem
+          · right
+            -- x ∉ dB.branchNames from x ∉ d.branchNames
+            have hun : (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e0 Tctrl T' hWF dMix hO dB hE).branchNamesList =
+                ((l.map (fun p => p.2.map Prod.fst)).flatten ++ dMix.branchNamesList)
+                  ++ dB.branchNamesList := rfl
+            have hsub : dB.branchNames ⊆
+                (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e0 Tctrl T' hWF dMix hO dB hE).branchNames := by
+              intro y hy
+              simp only [BranchDerivation.branchNames, PureDerivation.branchNames,
+                List.mem_toFinset] at hy ⊢
+              rw [hun]
+              exact List.mem_append_right _ hy
+            have hbn_db : x ∉ dB.branchNames := fun hc => hb (hsub hc)
+            intro σ τ v
+            let prob : Value Tctrl → ℂ := fun u =>
+              mixedAmplitude dMix
+                ((Valuation.split (Γ := Γ) (Δ := Γ') σ).1.append
+                  (Valuation.split (Γ := Δ) (Δ := Δ') τ).1)
+                ((Valuation.split (Γ := Γ) (Δ := Γ') σ).1.append
+                  (Valuation.split (Γ := Δ) (Δ := Δ') τ).1) u u
+            have hBA := branchAmplitude_align x Tx dB prob hbn_db
+              (fun {Γⱼ eⱼ'} dBody hmem' hxj hxbd =>
+                halign eⱼ' (by simpa [List.map_map] using hmem') dBody
+                  (by
+                    rw [Context.dom_append]
+                    simp only [Finset.mem_union]; tauto)
+                  hxbd)
+            rcases hBA with h | h
+            · exact absurd h hmem
+            · rw [pureAmplitude.eq_8]
+              exact h σ τ v
+      | hasTypePurePerm hΓ' hΔ' d' hpΓ hpΔ =>
+          rename_i Γ₀ Δ₀
+          simp only [PureDerivation.depth] at hd
+          have hx' : x ∉ Context.dom Γ₀ := by
+            rw [Context.permutation_preserves_dom hpΓ]; exact hx
+          have hb' : x ∉ d'.branchNames := by
+            simpa only [PureDerivation.branchNames, PureDerivation.branchNamesList] using hb
+          rcases ih d' (by omega) hx' hb' with hmem' | hzero'
+          · exact Or.inl (hpΔ.mem_iff.mp hmem')
+          · right
+            intro σ τ v
+            rw [pureAmplitude.eq_7]
+            exact hzero' (Valuation.reorder hpΓ σ) (Valuation.reorder hpΔ τ) v
+
 end Qunity
