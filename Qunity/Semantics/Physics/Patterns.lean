@@ -179,8 +179,6 @@ noncomputable def patternSum {T : DataType} (ps : List (Pattern T)) :
     Matrix (Value T) (Value T) ℂ :=
   (ps.map fun p => Matrix.conjTranspose p.mat * p.mat).sum
 
-
-
 namespace Pattern
 
 def left (T T' : DataType) (p : Pattern T) : Pattern (T ⊕ T') where
@@ -193,10 +191,7 @@ def right (T T' : DataType) (p : Pattern T') : Pattern (T ⊕ T') where
   e := p.e ▹ .right T T'
   d := .hasTypePureApp .hasTypeRight p.d
 
-
-
 end Pattern
-
 
 theorem patternSum_append {T : DataType} (ps qs : List (Pattern T)) :
     patternSum (ps ++ qs) = patternSum ps + patternSum qs := by
@@ -224,8 +219,6 @@ theorem patternSum_map_left (T T' : DataType) (ps : List (Pattern T)) :
       exact congrArg (fun M => M + Matrix.conjTranspose (leftMatrix T T') *
         (List.map (fun p => Matrix.conjTranspose (PureMatrix p.d Valuation.nil) *
           PureMatrix p.d Valuation.nil) ps).sum * leftMatrix T T') h1
-
-
 
 theorem patternSum_map_right (T T' : DataType) (ps : List (Pattern T')) :
     patternSum (ps.map (Pattern.right T T'))
@@ -329,8 +322,6 @@ theorem leftMatrix_conjTranspose_mul_add (T T' : DataType) :
       rw [hL, hR]
       by_cases h : x = y <;> simp [h]
 
-
-
 theorem patternSum_sum (T T' : DataType) (ps₁ : List (Pattern T)) (ps₂ : List (Pattern T')) :
     patternSum (ps₁.map (Pattern.left T T') ++ ps₂.map (Pattern.right T T'))
       = Matrix.conjTranspose (leftMatrix T T') * patternSum ps₁ * leftMatrix T T' +
@@ -346,8 +337,6 @@ theorem spanningSum_resolution (T T' : DataType) (ps₁ : List (Pattern T))
   rw [show (rightMatrix T T').conjTranspose * (1 : Matrix (Value T') (Value T') ℂ) * rightMatrix T T'
       = (rightMatrix T T').conjTranspose * rightMatrix T T' from by rw [Matrix.mul_assoc, Matrix.one_mul]]
   rw [leftMatrix_conjTranspose_mul_add]
-
-
 
 theorem patternSum_perm {T : DataType} {ps qs : List (Pattern T)} (h : ps.Perm qs) :
     patternSum ps = patternSum qs := by
@@ -389,8 +378,6 @@ theorem perm_lift {α β : Type*} {f : α → β} {l₁ l₂ : List β} {l : Lis
       obtain ⟨l', hmap', hperm'⟩ := ih1 hmap.symm
       exact ⟨l', hmap', hperm'.trans hperm⟩
 
-
-
 theorem spanningPerm_resolution {T : DataType} {es e's : List Expression}
     (hperm : es.Perm e's)
     (ih : ∀ ps : List (Pattern T), ps.map (·.e) = es → patternSum ps = 1)
@@ -399,8 +386,6 @@ theorem spanningPerm_resolution {T : DataType} {es e's : List Expression}
   obtain ⟨ps', hmap, hperm'⟩ := perm_lift hperm (by rw [hps])
   rw [← patternSum_perm hperm']
   exact ih ps' hmap
-
-
 
 def Value.unpairEquiv (T T' : DataType) : Value (T ⊗ T') ≃ Value T × Value T' where
   toFun := Value.unpair
@@ -430,7 +415,6 @@ theorem mat_pair (q : Pattern T) (q' : Pattern T') (h : Context.WellFormed (q.Γ
   rfl
 
 end Pattern
-
 
 theorem pairTerm_tensor (q : Pattern T) (q' : Pattern T') (h : Context.WellFormed (q.Γ ++ q'.Γ)) :
     Matrix.conjTranspose (Pattern.pair q q' h).mat * (Pattern.pair q q' h).mat
@@ -462,23 +446,12 @@ theorem pairTerm_tensor (q : Pattern T) (q' : Pattern T') (h : Context.WellForme
   apply Finset.sum_congr rfl; intro y _
   ring
 
-
-
-
-
-
-
-
-
-
 theorem spanningVoid_resolution (ps : List (Pattern .void)) (hps : ps.map (·.e) = []) :
     patternSum ps = 1 := by
   have h : ps = [] := List.map_eq_nil_iff.mp hps
   subst h
   ext i j
   cases i
-
-
 
 theorem pattern_unit_resolution (p : Pattern .unit) (he : p.e = .unit) :
     patternSum [p] = 1 := by
@@ -497,14 +470,6 @@ theorem pattern_qvar_resolution {T : DataType} {x : Variable} (p : Pattern T)
   simp only [patternSum, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
     add_zero, Pattern.mat]
   exact pureQVar_isometry d .nil rfl
-
-
-
-
-
-
-
-
 
 theorem pattern_left_factorE_aux (n : Nat) :
     ∀ {Γc Γ : Context} {e : Expression} {T T' : DataType}
@@ -610,9 +575,6 @@ theorem pattern_left_factor' {T T' : DataType} (p : Pattern (T ⊕ T')) (e₀ : 
   cases he
   exact pattern_left_factorE d
 
-
-
-
 theorem pattern_right_factor' {T T' : DataType} (p : Pattern (T ⊕ T')) (e₀ : Expression)
     (he : p.e = (e₀ ▹ .right T T')) :
     ∃ q : Pattern T', q.e = e₀ ∧
@@ -686,8 +648,6 @@ theorem patternSum_sum_lift {T T' : DataType} :
               + patternSum (qs₁.map (Pattern.left T T') ++ qs₂.map (Pattern.right T T'))
           rw [hsum]
 
-
-
 theorem spanningSum_sem {T T' : DataType} (es₁ es₂ : List Expression)
     (ih1 : ∀ ps : List (Pattern T), ps.map (·.e) = es₁ → patternSum ps = 1)
     (ih2 : ∀ ps : List (Pattern T'), ps.map (·.e) = es₂ → patternSum ps = 1)
@@ -698,17 +658,10 @@ theorem spanningSum_sem {T T' : DataType} (es₁ es₂ : List Expression)
   rw [hsum]
   exact spanningSum_resolution T T' qs₁ qs₂ (ih1 qs₁ hmap₁) (ih2 qs₂ hmap₂)
 
-
-
-
-
-
-
 theorem Context.wellFormed_append {Γ₁ Γ₂ : Context}
     (h₁ : Context.WellFormed Γ₁) (h₂ : Context.WellFormed Γ₂)
     (hd : Context.Disjoint Γ₁ Γ₂) : Context.WellFormed (Γ₁ ++ Γ₂) :=
   Context.concatenation_well_formed_iff_disjoint.mpr ⟨h₁, h₂, hd⟩
-
 
 def NonCtrl : Expression → Prop
   | .unit => True
@@ -777,8 +730,6 @@ theorem pure_dom_subset_freeVariables_aux (n : Nat) :
           rw [← Context.permutation_preserves_dom h2] at hx
           exact ih d' (by omega) hnc hx
 
-
-
 theorem Context.eq_nil_of_dom_subset_empty {Γ : Context} (h : Context.dom Γ ⊆ ∅) : Γ = [] := by
   cases Γ with
   | nil => rfl
@@ -787,8 +738,6 @@ theorem Context.eq_nil_of_dom_subset_empty {Γ : Context} (h : Context.dom Γ �
       have hb : b.1 ∈ Context.dom (b :: t) := by simp [Context.dom]
       have hmem := h hb
       simp at hmem
-
-
 
 theorem pattern_pair_factor_aux (n : Nat) :
     ∀ {Γc Γ : Context} {e₀ e₁ : Expression} {T T' : DataType}
@@ -857,8 +806,6 @@ theorem pattern_pair_factor {T T' : DataType} (p : Pattern (T ⊗ T')) (e₀ e�
   cases he
   exact pattern_pair_factor_aux d.depth .nil d rfl (le_refl _) hnc0 hnc1 hdisj
 
-
-
 inductive SpanD : DataType → Expression → Prop
   | unit : SpanD .unit .unit
   | var (T : DataType) (x : Variable) : SpanD T (.var x)
@@ -887,7 +834,6 @@ theorem mulL_term {X Y Z : Type*} [Fintype X] [Fintype Y] [Fintype Z]
       = Matrix.conjTranspose L * (Matrix.conjTranspose M * M) * L := by
   rw [Matrix.conjTranspose_mul, Matrix.mul_assoc, Matrix.mul_assoc,
       Matrix.mul_assoc]
-
 
 theorem pairTerm_raw {T0 T1 : DataType} {e0 e1 : Expression} {Δ0 Δ1 : Context}
     (hΔ : Context.WellFormed ([] ++ Δ0 ++ Δ1))
@@ -1074,7 +1020,6 @@ end Qunity
 
 namespace Qunity
 
-
 theorem pattern_term_expr' {T : DataType} (e : Expression) (h : SpanD T e)
     (p q : Pattern T) (hp : p.e = e) (hq : q.e = e) :
     Matrix.conjTranspose p.mat * p.mat = Matrix.conjTranspose q.mat * q.mat := by
@@ -1222,7 +1167,6 @@ theorem List.map_eq_append_split {α β : Type*} (f : α → β) :
           obtain ⟨ps1, ps2, hsplit, h1, h2⟩ := ih ps' B hps
           exact ⟨p :: ps1, ps2, by simp [hsplit], by simp [hp, h1], h2⟩
 
-
 theorem patternSum_pairs_decomp_nonempty {T T' : DataType} :
     ∀ (l : List (Expression × List Expression)) (ps : List (Pattern (T ⊗ T'))),
       (∀ (e : Expression) (l' : List Expression), (e, l') ∈ l → SpanD T e) →
@@ -1298,7 +1242,6 @@ theorem patternSum_eq_one_of_isEmpty_right {T T' : DataType} [IsEmpty (Value T')
   cases i with
   | pair _ v => exact isEmptyElim v
 
-
 theorem spanning_sem {T : DataType} {es : List Expression} (h : Spanning T es) :
     ∀ ps : List (Pattern T), ps.map (·.e) = es → patternSum ps = 1 := by
   induction h with
@@ -1355,9 +1298,6 @@ theorem spanning_sem {T : DataType} {es : List Expression} (h : Spanning T es) :
           ih2 e l' hmem [] (by simp [hl'])
         have hempty : IsEmpty (Value T1) := isEmpty_of_zero_eq_one h1e
         exact @patternSum_eq_one_of_isEmpty_right T0 T1 hempty ps
-
-open scoped ComplexOrder MatrixOrder
-set_option maxHeartbeats 1000000
 
 theorem patternSum_posSemidef {T : DataType} : ∀ ps : List (Pattern T),
     (patternSum ps).PosSemidef
@@ -1434,7 +1374,6 @@ theorem PureDerivation.wellFormed_aux (n : Nat) :
 theorem PureDerivation.wellFormed {Γ Δ : Context} {e : Expression} {T : DataType}
     (d : PureDerivation Γ Δ e T) : Context.WellFormed Δ :=
   PureDerivation.wellFormed_aux d.depth d (le_refl _)
-
 
 theorem MixedDerivation.wellFormed_aux (n : Nat) :
     ∀ {Δ : Context} {e : Expression} {T : DataType}
@@ -1829,7 +1768,6 @@ theorem SpanD.basis_aux (n : Nat) :
               rw [pureAmplitude.eq_7]
               exact ih (SpanD.right h0) dd (by omega) (Valuation.reorder hp1 σ) (Valuation.reorder hp2 τ) v
 
-
 /-! ### Basis-pattern API -/
 
 /-- A pattern is a *basis pattern* when every amplitude is `0` or `1`. -/
@@ -1844,11 +1782,9 @@ theorem Pattern.basis_of_spanD {T : DataType} {e : Expression} (h : SpanD T e)
   intro σ v
   exact SpanD.basis_aux d.depth h d (le_refl _) .nil σ v
 
-
 theorem Pattern.basis_idem {T : DataType} {p : Pattern T} (h : p.Basis)
     (σ : Valuation p.Γ) (v : Value T) : star (p.mat σ v) * p.mat σ v = p.mat σ v := by
   rcases h σ v with h | h <;> simp [h]
-
 
 theorem Spanning.pattern_basis {T : DataType} {es : List Expression} (h : Spanning T es)
     (p : Pattern T) (hp : p.e ∈ es) : p.Basis :=

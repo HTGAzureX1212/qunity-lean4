@@ -397,7 +397,6 @@ end PureDerivation
 
 namespace PureDerivation
 
-
 end PureDerivation
 
 /-! ### Hygiene is inherited by branch bodies -/
@@ -531,7 +530,6 @@ theorem fvUpTo_base : FVUpTo 0 := by
     | nil => rw [List.map_nil, FreeVariablesBranches]; exact Finset.empty_subset _
     | cons _ _ _ => simp only [BranchDerivation.depth] at hd; omega
 
-
 theorem pure_fv_step {n : Nat} (ih : FVUpTo n) :
     ∀ {Γ Δ : Context} {e : Expression} {T : DataType} (d : PureDerivation Γ Δ e T),
       d.depth ≤ n + 1 → FreeVariables e ⊆ Context.dom Γ ∪ Context.dom Δ ∪ d.branchNames := by
@@ -582,7 +580,6 @@ theorem pure_fv_step {n : Nat} (ih : FVUpTo n) :
       rw [← Context.permutation_preserves_dom hPermΓ,
         ← Context.permutation_preserves_dom hPermΔ]
       exact ih.1 d (by omega)
-
 
 theorem mixed_fv_step {n : Nat} (ih : FVUpTo n) :
     ∀ {Δ : Context} {e : Expression} {T : DataType} (d : MixedDerivation Δ e T),

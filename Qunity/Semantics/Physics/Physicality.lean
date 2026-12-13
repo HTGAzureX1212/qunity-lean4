@@ -135,8 +135,6 @@ theorem bodyBlock_kraus {Γ Γ' Δ Δ' Γⱼ : Context} {e' : Expression} {T' : 
   h.submatrix_injective (fun a => δ.append a)
     (fun _ _ he => Valuation.append_left_injective δ he)
 
-open scoped MatrixOrder Matrix.Norms.L2Operator ComplexOrder Kronecker
-
 theorem Complex.norm_eq_re_of_nonneg {z : ℂ} (h : 0 ≤ z) : ‖z‖ = z.re := by
   have hz : z = ((z.re : ℝ) : ℂ) := by
     apply Complex.ext
@@ -305,7 +303,6 @@ theorem ctrl_block_norm_le
                 rw [rowReal, rowReal, BranchDerivation.patterns, List.map_cons, List.sum_cons]
                 rw [mul_add]
                 simp only [Pattern.mat, PureMatrix]
-
 
 theorem ctrl_block_isKraus
     {Γ Γ' Δ Δ' : Context} {l : List ((Expression × Expression) × Context)}
@@ -570,7 +567,6 @@ theorem phys_step_H {n : Nat} (ih : PhysUpToH n) : PhysUpToH (n + 1) where
         exact isTNI_channel_hasChannelTypeAbs dp dm
           (ih.pure dp (le_trans (le_max_left _ _) hd) hdp .nil)
           (ih.mixedTNI dm (le_trans (le_max_right _ _) hd) hdm)
-
 
 theorem phys_all_H (n : Nat) : PhysUpToH n := by
   induction n with

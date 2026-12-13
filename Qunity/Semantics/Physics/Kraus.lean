@@ -36,7 +36,6 @@ def IsKraus {X Y : Type*} [Fintype X] [Fintype Y] [DecidableEq X]
     (M : Matrix X Y ℂ) : Prop :=
   M * Matrix.conjTranspose M ≤ 1
 
-
 /-- A Kraus operator is a contraction for the operator norm. -/
 theorem isKraus_norm {X Y : Type*} [Fintype X] [Fintype Y] [DecidableEq X]
     [DecidableEq Y] {M : Matrix X Y ℂ} (h : IsKraus M) : ‖M‖ ≤ 1 := by
@@ -87,7 +86,6 @@ theorem adjoint_le_one {X Y : Type*} [Fintype X] [Fintype Y] [DecidableEq X]
     nlinarith [norm_nonneg M]
   exact (CStarAlgebra.norm_le_one_iff_of_nonneg _ hpsd2.nonneg).mp hnorm2
 
-
 /-- Conjugation preserves the Löwner order. -/
 theorem conj_order {b c : Type*} [Fintype b] [Fintype c] [DecidableEq b]
     [DecidableEq c] {A B : Matrix b b ℂ} (h : A ≤ B) (C : Matrix b c ℂ) :
@@ -122,7 +120,6 @@ theorem isKraus_comp {X Y Z : Type*} [Fintype X] [Fintype Y] [Fintype Z]
   rw [Matrix.mul_one]
   exact hA
 
-
 theorem Matrix.posSemidef_blockDiagonal {o m : Type*} [Fintype o] [Fintype m] [DecidableEq o]
     (F : o → Matrix m m ℂ) (hF : ∀ k, (F k).PosSemidef) :
     (Matrix.blockDiagonal F).PosSemidef := by
@@ -137,8 +134,6 @@ theorem Matrix.posSemidef_blockDiagonal {o m : Type*} [Fintype o] [Fintype m] [D
       rw [Finset.sum_comm]
     rw [hsplit]
     exact Finset.sum_nonneg (fun k _ => (hF k).dotProduct_mulVec_nonneg _)
-
-
 
 theorem isKraus_blockDiagonal {Δ Δ' Y : Type*} [Fintype Δ] [Fintype Δ'] [Fintype Y]
     [DecidableEq Δ] [DecidableEq Δ'] [DecidableEq Y]
@@ -593,7 +588,6 @@ theorem isKraus_coherent_abs {Δ : Context} {e e' : Expression} {T T' : DataType
   rw [coherentMatrix_coherentAbs]
   exact isKraus_coherentAbs hp hq
 
-
 /-! ## Pure expressions: the leaves -/
 
 theorem isKraus_pureUnit {Γ : Context} (h : Context.WellFormed Γ) (σ : Valuation Γ) :
@@ -710,8 +704,6 @@ theorem applyKernel_add {α : Type*} [Fintype α]
   ext x y
   simp only [applyKernel, Matrix.add_apply, add_mul, Finset.sum_add_distrib]
 
-
-
 /-- The rank-one kernel `M ρ M†` associated with a linear operator `M`. -/
 noncomputable def rankOneKernel (M : Matrix Δ T ℂ) :
     Matrix (Δ × T) (Δ × T) ℂ :=
@@ -782,7 +774,6 @@ theorem isCP_rankOneKernel (M : Matrix Δ T ℂ) : IsCP (rankOneKernel M) := by
   simpa using Matrix.PosSemidef.mul_mul_conjTranspose_same hX
     (Matrix.conjTranspose (liftRight (α := β) M))
 
-
 /-! ### The `mix` rule -/
 
 theorem MixedKernel_hasTypeMix {Δ : Context} {e : Expression} {T : DataType}
@@ -792,7 +783,6 @@ theorem MixedKernel_hasTypeMix {Δ : Context} {e : Expression} {T : DataType}
   obtain ⟨τ, v⟩ := x
   obtain ⟨τ', v'⟩ := y
   simp only [MixedKernel, rankOneKernel, PureMatrix, mixedAmplitude.eq_1]
-
 
 theorem isTNI_mixedMix {Δ : Context} {e : Expression} {T : DataType}
     (hΔ : Context.WellFormed Δ) (dp : PureDerivation [] Δ e T)
@@ -844,7 +834,6 @@ theorem MixedKernel_hasMixedTypeApp {Δ : Context} {e : Expression} {T : DataTyp
   simp only [MixedKernel, applyKernel, ChannelKernel, mixedAmplitude.eq_5]
   simp only [Value.sum_enum]
 
-
 /-! ### Reindexing kernels -/
 
 section Reindex
@@ -856,7 +845,6 @@ variable {β Δ T : Type*} [Fintype β] [DecidableEq β]
 noncomputable def reindexKernel (e : β ≃ Δ) (K : Matrix (Δ × T) (Δ × T) ℂ) :
     Matrix (β × T) (β × T) ℂ :=
   fun (b, v) (b', v') => K (e b, v) (e b', v')
-
 
 /-- Transport a linear map along an equivalence of input contexts. -/
 noncomputable def reindexMatrix (e : β ≃ Δ) (M : Matrix Δ T ℂ) : Matrix β T ℂ :=
@@ -874,7 +862,6 @@ theorem isKraus_reindexMatrix (e : β ≃ Δ) {M : Matrix Δ T ℂ} (hM : IsKrau
   convert h using 1
   ext i j
   simp [Matrix.submatrix, Matrix.one_apply, e.injective.eq_iff]
-
 
 theorem isTNI_reindexKernel (e : β ≃ Δ) {K : Matrix (Δ × T) (Δ × T) ℂ}
     (hK : IsTNI K) : IsTNI (reindexKernel e K) := by
@@ -908,7 +895,6 @@ theorem MixedKernel_hasMixedTypePerm {Δ Δ' : Context} {e : Expression} {T : Da
   simp only [MixedKernel, reindexKernel]
   rw [mixedAmplitude.eq_2]
   simp [Valuation.reorderEquiv]
-
 
 theorem isTNI_mixedPerm {Δ Δ' : Context} {e : Expression} {T : DataType}
     (a : Context.WellFormed Δ') (d : MixedDerivation Δ e T) (hperm : List.Perm Δ Δ')
@@ -1116,7 +1102,6 @@ def IsTP {Δ T : Type*} [Fintype Δ] [DecidableEq Δ] [Fintype T]
     (K : Matrix (Δ × T) (Δ × T) ℂ) : Prop :=
   partialTraceT K = 1
 
-
 /-- A channel induced by an isometry is trace-preserving (and hence CPTP). -/
 theorem isTP_channel_hasTypeChannel {f : Program} {T T' : DataType}
     (df : ProgramDerivation f (T ⇝ T'))
@@ -1125,7 +1110,6 @@ theorem isTP_channel_hasTypeChannel {f : Program} {T T' : DataType}
   unfold IsTP
   rw [ChannelKernel_hasTypeChannel, partialTraceT_rankOneKernel]
   exact hf
-
 
 /-! ## The `try` rule (trace non-increase) -/
 
@@ -1136,7 +1120,6 @@ noncomputable def Valuation.splitEquiv (Γ Δ : Context) :
   invFun p := p.1.append p.2
   left_inv τ := (Valuation.split_append_inv Γ Δ τ).symm
   right_inv p := by obtain ⟨σ, ρ⟩ := p; exact Valuation.split_append σ ρ
-
 
 /-- The partial trace of the `try` kernel is `I − (I−F₀)⊗(I−F₁)`. -/
 theorem partialTraceT_try {Δ₀ Δ₁ : Context} {e₀ e₁ : Expression} {T : DataType}
@@ -1289,10 +1272,6 @@ theorem isCP_of_posSemidef {Δ T : Type*} [Fintype Δ] [Fintype T]
   rw [posSemidef_eq_sum_rankOneKernel hK]
   exact IsCP.sum _ (fun k => isCP_rankOneKernel _)
 
-
-
-
-
 /-! ## The channel abstraction rule (complete positivity) -/
 
 /-- The ancilla kernel attached to a pure expression in the channel abstraction
@@ -1317,7 +1296,6 @@ theorem channelAbsJ_eq_sum {Δ Δ₀ : Context} {e : Expression} {T : DataType}
   obtain ⟨v', τ'⟩ := y
   simp only [channelAbsJ, channelAbsM, rankOneKernel, Matrix.sum_apply, star_star]
 
-
 theorem ChannelKernel_hasChannelTypeAbs {Δ Δ₀ : Context} {e e' : Expression}
     {T T' : DataType} (dp : PureDerivation [] (Δ ++ Δ₀) e T)
     (dm : MixedDerivation Δ e' T') :
@@ -1329,7 +1307,6 @@ theorem ChannelKernel_hasChannelTypeAbs {Δ Δ₀ : Context} {e e' : Expression}
   simp only [ChannelKernel, applyKernel, MixedKernel, channelAbsJ, programAmplitude.eq_7]
   simp only [Valuation.sum_enum]
 
-
 /-! ## Tensor products of CP kernels -/
 
 /-- The tensor product of two kernels. -/
@@ -1338,7 +1315,6 @@ noncomputable def tensorKernel {Δ0 T0 Δ1 T1 : Type*}
     Matrix ((Δ0 × Δ1) × (T0 × T1)) ((Δ0 × Δ1) × (T0 × T1)) ℂ :=
   fun ((δ0, δ1), (τ0, τ1)) ((δ0', δ1'), (τ0', τ1')) =>
     K0 (δ0, τ0) (δ0', τ0') * K1 (δ1, τ1) (δ1', τ1')
-
 
 /-! ## Weighted partial trace positivity -/
 
@@ -1411,16 +1387,10 @@ noncomputable def tryC {Δ0 : Context} {e0 : Expression} {T : DataType}
     (d0 : MixedDerivation Δ0 e0 T) : Matrix (Valuation Δ0) (Valuation Δ0) ℂ :=
   1 - partialTraceT (MixedKernel d0)
 
-
-
-
 /-! ## The `try` rule (complete positivity) -/
 
 section TryCP
 variable {α : Type} [Fintype α] [DecidableEq α] {Δ0 Δ1 : Context}
-
-
-
 
 end TryCP
 
@@ -1624,7 +1594,6 @@ theorem MixedKernel_posSemidef_pair {Δ Δ₀ Δ₁ : Context} {e₀ e₁ : Expr
   rw [MixedKernel_pair hΔ d₀ d₁]
   exact (tensorKernel_posSemidef h0 h1).submatrix _
 
-
 /-! ### Choi positivity of `try` -/
 
 noncomputable def idKernel (Δ : Type*) [DecidableEq Δ] : Matrix (Δ × Unit) (Δ × Unit) ℂ :=
@@ -1749,7 +1718,6 @@ theorem ctrl_isKraus_of_blocks
       PureMatrix (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE) σ τ v
     rw [eq.apply_symm_apply]
   rwa [heq] at h
-
 
 def IsCPTP {Δ T : Type*} [Fintype Δ] [DecidableEq Δ] [Fintype T]
     (K : Matrix (Δ × T) (Δ × T) ℂ) : Prop :=
