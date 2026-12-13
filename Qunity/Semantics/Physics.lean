@@ -7196,6 +7196,8 @@ theorem bodyBlock_kraus {Γ Γ' Δ Δ' Γⱼ : Context} {e' : Expression} {T' : 
   h.submatrix_injective (fun a => δ.append a)
     (fun _ _ he => Valuation.append_left_injective δ he)
 
+open scoped MatrixOrder Matrix.Norms.L2Operator ComplexOrder Kronecker
+
 theorem Complex.norm_eq_re_of_nonneg {z : ℂ} (h : 0 ≤ z) : ‖z‖ = z.re := by
   have hz : z = ((z.re : ℝ) : ℂ) := by
     apply Complex.ext
