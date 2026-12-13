@@ -6909,4 +6909,253 @@ theorem ctrlKrausHyg_of_blocks (hd : CtrlDiagHyg) (hb : CtrlBlockHyg) : CtrlKrau
     (fun δ δ' hne a a' => hd hWF dMix hO dB hE σ hh δ δ' hne a a')
     (fun δ => hb hWF dMix hO dB hE hh σ δ)
 
+mutual
+  def PureDeep : {Γ Δ : Context} → {e : Expression} → {T : DataType} →
+      PureDerivation Γ Δ e T → Prop
+    | _, _, _, _, .hasTypeUnit _ => True
+    | _, _, _, _, .hasTypeCVar _ => True
+    | _, _, _, _, .hasTypeQVar _ _ => True
+    | _, _, _, _, .hasTypePurePair _ _ d₀ d₁ => PureDeep d₀ ∧ PureDeep d₁
+    | _, _, _, _, .hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE =>
+        (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE).Hygienic
+    | _, _, _, _, .hasTypePureApp df de => ProgDeep df ∧ PureDeep de
+    | _, _, _, _, .hasTypePurePerm _ _ d _ _ => PureDeep d
+  def MixedDeep : {Δ : Context} → {e : Expression} → {T : DataType} →
+      MixedDerivation Δ e T → Prop
+    | _, _, _, .hasTypeMix _ dp => PureDeep dp
+    | _, _, _, .hasMixedTypePerm _ d _ => MixedDeep d
+    | _, _, _, .hasMixedTypePair _ d₀ d₁ => MixedDeep d₀ ∧ MixedDeep d₁
+    | _, _, _, .hasTypeTry _ d₀ d₁ => MixedDeep d₀ ∧ MixedDeep d₁
+    | _, _, _, .hasMixedTypeApp df de => ProgDeep df ∧ MixedDeep de
+  def ProgDeep : {f : Program} → {F : ProgramType} → ProgramDerivation f F → Prop
+    | _, _, .hasTypeGate => True
+    | _, _, .hasTypeLeft => True
+    | _, _, .hasTypeRight => True
+    | _, _, .hasCoherentTypeAbs dp dq => PureDeep dp ∧ PureDeep dq
+    | _, _, .hasTypeRphase dp => PureDeep dp
+    | _, _, .hasTypeChannel df => ProgDeep df
+    | _, _, .hasChannelTypeAbs dp dm => PureDeep dp ∧ MixedDeep dm
+end
+
+structure PhysUpToH (n : Nat) : Prop where
+  pure : ∀ {Γ Δ : Context} {e : Expression} {T : DataType}
+    (dp : PureDerivation Γ Δ e T), dp.depth ≤ n → PureDeep dp → ∀ σ, IsKraus (PureMatrix dp σ)
+  coherent : ∀ {f : Program} {T T' : DataType}
+    (df : ProgramDerivation f (T ⇝ T')), df.depth ≤ n → ProgDeep df → IsKraus (CoherentMatrix df)
+  mixedPSD : ∀ {Δ : Context} {e : Expression} {T : DataType}
+    (dm : MixedDerivation Δ e T), dm.depth ≤ n → MixedDeep dm → (MixedKernel dm).PosSemidef
+  mixedTNI : ∀ {Δ : Context} {e : Expression} {T : DataType}
+    (dm : MixedDerivation Δ e T), dm.depth ≤ n → MixedDeep dm → IsTNI (MixedKernel dm)
+  channelPSD : ∀ {f : Program} {T T' : DataType}
+    (dk : ProgramDerivation f (T ⇛ T')), dk.depth ≤ n → ProgDeep dk → (ChannelKernel dk).PosSemidef
+  channelTNI : ∀ {f : Program} {T T' : DataType}
+    (dk : ProgramDerivation f (T ⇛ T')), dk.depth ≤ n → ProgDeep dk → IsTNI (ChannelKernel dk)
+
+theorem phys_base_H : PhysUpToH 0 where
+  pure := by
+    intro Γ Δ e T dp hd _hdeep σ
+    cases dp with
+    | hasTypeUnit h => exact isKraus_pureUnit h σ
+    | hasTypeCVar h => exact isKraus_pureCVar h σ
+    | hasTypeQVar h hx => exact isKraus_pureQVar h hx σ
+    | hasTypePurePair hΓ hΔ d₀ d₁ => simp [PureDerivation.depth] at hd
+    | hasTypeCtrl _ _ _ _ _ _ _ _ _ _ _ _ _ => simp [PureDerivation.depth] at hd
+    | hasTypePureApp df de => simp [PureDerivation.depth] at hd
+    | hasTypePurePerm hΓ' hΔ' d hΓ hΔ => simp [PureDerivation.depth] at hd
+  coherent := by
+    intro f T T' df hd _hdeep
+    cases df with
+    | hasTypeGate => exact isKraus_coherent_gate _ _ _
+    | hasTypeLeft => exact isKraus_coherent_left
+    | hasTypeRight => exact isKraus_coherent_right
+    | hasCoherentTypeAbs dp dq => simp [ProgramDerivation.depth] at hd
+    | hasTypeRphase dp => simp [ProgramDerivation.depth] at hd
+  mixedPSD := by
+    intro Δ e T dm hd _hdeep
+    cases dm <;> simp [MixedDerivation.depth] at hd
+  mixedTNI := by
+    intro Δ e T dm hd _hdeep
+    cases dm <;> simp [MixedDerivation.depth] at hd
+  channelPSD := by
+    intro f T T' dk hd _hdeep
+    cases dk <;> simp [ProgramDerivation.depth] at hd
+  channelTNI := by
+    intro f T T' dk hd _hdeep
+    cases dk <;> simp [ProgramDerivation.depth] at hd
+
+theorem phys_step_H (hblock : CtrlBlockHyg) {n : Nat} (ih : PhysUpToH n) : PhysUpToH (n + 1) where
+  pure := by
+    intro Γ Δ e T dp hd hdeep σ
+    cases dp with
+    | hasTypeUnit h => exact isKraus_pureUnit h σ
+    | hasTypeCVar h => exact isKraus_pureCVar h σ
+    | hasTypeQVar h hx => exact isKraus_pureQVar h hx σ
+    | hasTypePurePair hΓ hΔ d₀ d₁ =>
+        simp only [PureDeep] at hdeep
+        obtain ⟨h₀, h₁⟩ := hdeep
+        simp only [PureDerivation.depth, Nat.succ_le_succ_iff] at hd
+        exact isKraus_purePair hΓ hΔ d₀ d₁ σ
+          (ih.pure d₀ (le_trans (le_max_left _ _) hd) h₀ σ)
+          (ih.pure d₁ (le_trans (le_max_right _ _) hd) h₁ σ)
+    | hasTypeCtrl Γ₀ Γ₁ Δ₀ Δ₁ l e₀ Tctrl Tret hWF dMix hO dB hE =>
+        exact (ctrlKrausHyg_of_blocks ctrlDiagHyg hblock) hWF dMix hO dB hE hdeep σ
+    | hasTypePureApp df de =>
+        simp only [PureDeep] at hdeep
+        obtain ⟨hdf, hde⟩ := hdeep
+        simp only [PureDerivation.depth, Nat.succ_le_succ_iff] at hd
+        exact isKraus_pureApp df de σ
+          (ih.pure de (le_trans (le_max_right _ _) hd) hde σ)
+          (ih.coherent df (le_trans (le_max_left _ _) hd) hdf)
+    | hasTypePurePerm hΓ' hΔ' d hΓ hΔ =>
+        simp only [PureDeep] at hdeep
+        simp only [PureDerivation.depth, Nat.succ_le_succ_iff] at hd
+        exact isKraus_purePerm hΓ' hΔ' d hΓ hΔ σ
+          (ih.pure d hd hdeep (Valuation.reorder hΓ σ))
+  coherent := by
+    intro f T T' df hd hdeep
+    cases df with
+    | hasTypeGate => exact isKraus_coherent_gate _ _ _
+    | hasTypeLeft => exact isKraus_coherent_left
+    | hasTypeRight => exact isKraus_coherent_right
+    | hasCoherentTypeAbs dp dq =>
+        simp only [ProgDeep] at hdeep
+        obtain ⟨hdp, hdq⟩ := hdeep
+        simp only [ProgramDerivation.depth, Nat.succ_le_succ_iff] at hd
+        exact isKraus_coherent_abs dp dq
+          (ih.pure dp (le_trans (le_max_left _ _) hd) hdp .nil)
+          (ih.pure dq (le_trans (le_max_right _ _) hd) hdq .nil)
+    | hasTypeRphase dp =>
+        simp only [ProgDeep] at hdeep
+        simp only [ProgramDerivation.depth, Nat.succ_le_succ_iff] at hd
+        exact isKraus_coherent_rphase dp _ _ (ih.pure dp hd hdeep .nil)
+  mixedPSD := by
+    intro Δ e T dm hd hdeep
+    cases dm with
+    | hasTypeMix hΔ dp =>
+        simp only [MixedDeep] at hdeep
+        simp only [MixedDerivation.depth, Nat.succ_le_succ_iff] at hd
+        exact MixedKernel_posSemidef_mix hΔ dp
+    | hasMixedTypePerm a d hperm =>
+        simp only [MixedDeep] at hdeep
+        simp only [MixedDerivation.depth, Nat.succ_le_succ_iff] at hd
+        exact MixedKernel_posSemidef_perm a d hperm (ih.mixedPSD d hd hdeep)
+    | hasMixedTypePair hΔ d₀ d₁ =>
+        simp only [MixedDeep] at hdeep
+        obtain ⟨h₀, h₁⟩ := hdeep
+        simp only [MixedDerivation.depth, Nat.succ_le_succ_iff] at hd
+        exact MixedKernel_posSemidef_pair hΔ d₀ d₁
+          (ih.mixedPSD d₀ (le_trans (le_max_left _ _) hd) h₀)
+          (ih.mixedPSD d₁ (le_trans (le_max_right _ _) hd) h₁)
+    | hasTypeTry hΔ d₀ d₁ =>
+        simp only [MixedDeep] at hdeep
+        obtain ⟨h₀, h₁⟩ := hdeep
+        simp only [MixedDerivation.depth, Nat.succ_le_succ_iff] at hd
+        exact MixedKernel_posSemidef_try hΔ d₀ d₁
+          (ih.mixedPSD d₀ (le_trans (le_max_left _ _) hd) h₀)
+          (ih.mixedPSD d₁ (le_trans (le_max_right _ _) hd) h₁)
+          (ih.mixedTNI d₀ (le_trans (le_max_left _ _) hd) h₀)
+    | hasMixedTypeApp df de =>
+        simp only [MixedDeep] at hdeep
+        obtain ⟨hdf, hde⟩ := hdeep
+        simp only [MixedDerivation.depth, Nat.succ_le_succ_iff] at hd
+        exact MixedKernel_posSemidef_app df de
+          (isCP_of_posSemidef (ih.channelPSD df (le_trans (le_max_left _ _) hd) hdf))
+          (ih.mixedPSD de (le_trans (le_max_right _ _) hd) hde)
+  mixedTNI := by
+    intro Δ e T dm hd hdeep
+    cases dm with
+    | hasTypeMix hΔ dp =>
+        simp only [MixedDeep] at hdeep
+        simp only [MixedDerivation.depth, Nat.succ_le_succ_iff] at hd
+        exact isTNI_mixedMix hΔ dp (ih.pure dp hd hdeep .nil)
+    | hasMixedTypePerm a d hperm =>
+        simp only [MixedDeep] at hdeep
+        simp only [MixedDerivation.depth, Nat.succ_le_succ_iff] at hd
+        exact isTNI_mixedPerm a d hperm (ih.mixedTNI d hd hdeep)
+    | hasMixedTypePair hΔ d₀ d₁ =>
+        simp only [MixedDeep] at hdeep
+        obtain ⟨h₀, h₁⟩ := hdeep
+        simp only [MixedDerivation.depth, Nat.succ_le_succ_iff] at hd
+        exact isTNI_mixedPair hΔ d₀ d₁
+          (ih.mixedTNI d₀ (le_trans (le_max_left _ _) hd) h₀)
+          (ih.mixedTNI d₁ (le_trans (le_max_right _ _) hd) h₁)
+          (partialTraceT_posSemidef (ih.mixedPSD d₀ (le_trans (le_max_left _ _) hd) h₀))
+          (partialTraceT_posSemidef (ih.mixedPSD d₁ (le_trans (le_max_right _ _) hd) h₁))
+    | hasTypeTry hΔ d₀ d₁ =>
+        simp only [MixedDeep] at hdeep
+        obtain ⟨h₀, h₁⟩ := hdeep
+        simp only [MixedDerivation.depth, Nat.succ_le_succ_iff] at hd
+        exact isTNI_mixedTry hΔ d₀ d₁
+          (ih.mixedTNI d₀ (le_trans (le_max_left _ _) hd) h₀)
+          (ih.mixedTNI d₁ (le_trans (le_max_right _ _) hd) h₁)
+    | hasMixedTypeApp df de =>
+        simp only [MixedDeep] at hdeep
+        obtain ⟨hdf, hde⟩ := hdeep
+        simp only [MixedDerivation.depth, Nat.succ_le_succ_iff] at hd
+        exact isTNI_mixedApp df de
+          (ih.channelTNI df (le_trans (le_max_left _ _) hd) hdf)
+          (ih.mixedTNI de (le_trans (le_max_right _ _) hd) hde)
+          (ih.mixedPSD de (le_trans (le_max_right _ _) hd) hde)
+  channelPSD := by
+    intro f T T' dk hd hdeep
+    cases dk with
+    | hasTypeChannel df =>
+        exact ChannelKernel_posSemidef_hasTypeChannel df
+    | hasChannelTypeAbs dp dm =>
+        simp only [ProgDeep] at hdeep
+        obtain ⟨hdp, hdm⟩ := hdeep
+        simp only [ProgramDerivation.depth, Nat.succ_le_succ_iff] at hd
+        exact ChannelKernel_posSemidef_channelAbs dp dm
+          (isCP_of_posSemidef (ih.mixedPSD dm (le_trans (le_max_right _ _) hd) hdm))
+  channelTNI := by
+    intro f T T' dk hd hdeep
+    cases dk with
+    | hasTypeChannel df =>
+        simp only [ProgDeep] at hdeep
+        simp only [ProgramDerivation.depth, Nat.succ_le_succ_iff] at hd
+        exact isTNI_channel_hasTypeChannel df (ih.coherent df hd hdeep)
+    | hasChannelTypeAbs dp dm =>
+        simp only [ProgDeep] at hdeep
+        obtain ⟨hdp, hdm⟩ := hdeep
+        simp only [ProgramDerivation.depth, Nat.succ_le_succ_iff] at hd
+        exact isTNI_channel_hasChannelTypeAbs dp dm
+          (ih.pure dp (le_trans (le_max_left _ _) hd) hdp .nil)
+          (ih.mixedTNI dm (le_trans (le_max_right _ _) hd) hdm)
+
+
+theorem phys_all_H (hblock : CtrlBlockHyg) (n : Nat) : PhysUpToH n := by
+  induction n with
+  | zero => exact phys_base_H
+  | succ n ih => exact phys_step_H hblock ih
+
+theorem pure_isKraus_hyg (hblock : CtrlBlockHyg) {Γ Δ : Context} {e : Expression}
+    {T : DataType} (dp : PureDerivation Γ Δ e T) (hdeep : PureDeep dp) (σ : Valuation Γ) :
+    IsKraus (PureMatrix dp σ) :=
+  (phys_all_H hblock dp.depth).pure dp (le_refl _) hdeep σ
+
+theorem coherent_isKraus_hyg (hblock : CtrlBlockHyg) {f : Program} {T T' : DataType}
+    (df : ProgramDerivation f (T ⇝ T')) (hdeep : ProgDeep df) :
+    IsKraus (CoherentMatrix df) :=
+  (phys_all_H hblock df.depth).coherent df (le_refl _) hdeep
+
+theorem mixed_isCP_hyg (hblock : CtrlBlockHyg) {Δ : Context} {e : Expression}
+    {T : DataType} (dm : MixedDerivation Δ e T) (hdeep : MixedDeep dm) :
+    IsCP (MixedKernel dm) :=
+  isCP_of_posSemidef ((phys_all_H hblock dm.depth).mixedPSD dm (le_refl _) hdeep)
+
+theorem mixed_isTNI_hyg (hblock : CtrlBlockHyg) {Δ : Context} {e : Expression}
+    {T : DataType} (dm : MixedDerivation Δ e T) (hdeep : MixedDeep dm) :
+    IsTNI (MixedKernel dm) :=
+  (phys_all_H hblock dm.depth).mixedTNI dm (le_refl _) hdeep
+
+theorem channel_isCP_hyg (hblock : CtrlBlockHyg) {f : Program} {T T' : DataType}
+    (dk : ProgramDerivation f (T ⇛ T')) (hdeep : ProgDeep dk) :
+    IsCP (ChannelKernel dk) :=
+  isCP_of_posSemidef ((phys_all_H hblock dk.depth).channelPSD dk (le_refl _) hdeep)
+
+theorem channel_isTNI_hyg (hblock : CtrlBlockHyg) {f : Program} {T T' : DataType}
+    (dk : ProgramDerivation f (T ⇛ T')) (hdeep : ProgDeep dk) :
+    IsTNI (ChannelKernel dk) :=
+  (phys_all_H hblock dk.depth).channelTNI dk (le_refl _) hdeep
+
 end Qunity
