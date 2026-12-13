@@ -10,7 +10,7 @@ import Qunity.Semantics.WellDefined
 /-!
 # Kraus operators and the physical semantics of Qunity
 
-This file starts the formalization of Theorem 4.8 of the Qunity paper:
+This file formalizes Theorem 4.8 of the Qunity paper:
 
 * the denotation of a pure expression (at a fixed classical valuation) and of a
   coherent program is a *Kraus operator*, i.e. a linear map `E` with
@@ -23,10 +23,21 @@ the amplitude of `y` on input `x`.  Consequently matrix multiplication `A * B`
 is the composite `B ∘ A`, and the Kraus condition `E† E ⊑ 1` reads
 `M * M† ≤ 1` in the Loewner order on `Matrix X X ℂ`.
 
-The file contains the order/norm infrastructure together with the easy
-combinators (composition and adjunction of Kraus operators, the coherent
-abstraction rule, and the `left`/`right` embeddings).  The rule-by-rule
-induction over derivations is developed on top of it.
+The development contains:
+
+* the order/norm infrastructure and the rule-by-rule Kraus/CP/TNI bounds;
+* the coherent-control rule, whose Kraus bound is the hardest case.  It is
+  reduced to a block decomposition over the erased control context: distinct
+  values of that context give orthogonal blocks, proved from an erasure
+  support/alignment induction, and each block is a sub-convex combination of
+  branch-body Kraus operators.  The argument uses the paper's implicit
+  branch-freshness convention, exposed as `PureDeep`/`MixedDeep`/`ProgDeep`
+  (built on `PureDerivation.Hygienic`);
+* the headline results `pure_isKraus_hyg`, `coherent_isKraus_hyg`,
+  `mixed_isCP_hyg`, `mixed_isTNI_hyg`, `channel_isCP_hyg`, `channel_isTNI_hyg`
+  and the CPTP refinement `channel_isCPTP_of_isometry`.
+
+Well-definedness is proved separately in `WellDefined.lean`.
 -/
 
 namespace Qunity
@@ -2212,13 +2223,14 @@ theorem isTP_channel_hasChannelTypeAbs {Δ Δ₀ : Context} {e e' : Expression}
 
 
 
-/-! ## Spanning semantics (first installment)
+/-! ## Spanning patterns and the resolution of the identity
 
 The paper's Lemma 4.9 says that a spanning family of patterns is a resolution
 of the identity, `∑ⱼ Mⱼ† Mⱼ = I`.  In our row-vector convention the relevant
-adjoint product is on the *output* side, `M† * M`.  This section records the
-atomic cases (`unit`, `qvar`) together with the permutation invariance that
-lets the induction over `Spanning` handle the `spanningPerm` rule. -/
+adjoint product is on the *output* side, `M† * M`.  This section develops the
+pattern/spanning machinery: the atomic cases, permutation invariance, the
+pair/sum liftings, and the basis-pattern row-sum bound consumed by the
+coherent-control rule. -/
 
 section
 variable {β Δ T : Type*} [Fintype β] [Fintype Δ] [Fintype T]
@@ -4143,107 +4155,6 @@ theorem MixedKernel_trace_diag_le_one {Δ : Context} {e : Expression} {T : DataT
   rw [hdiag] at h'
   exact sub_nonneg.mp h'
 
-/-- The body is *classical* (block-diagonal) in the control context: output
-states for different control values are orthogonal.  Copying the control value
-is allowed (this is what `erasesVar` permits); what is forbidden is coherence
-between different control values.  This is the semantic content of `Erases`
-that the `ctrl` Kraus bound consumes. -/
-def BodyClassical {Γc Δ Δ' : Context} {e' : Expression} {T' : DataType}
-    (dBody : PureDerivation Γc (Δ ++ Δ') e' T') : Prop :=
-  ∀ (σ : Valuation Γc) (τ' : Valuation Δ') (δ δ' : Valuation Δ),
-    δ ≠ δ' →
-    (∑ v : Value T', star (pureAmplitude dBody σ (δ.append τ') v) *
-      pureAmplitude dBody σ (δ'.append τ') v) = 0
-
-/-- `BranchClassical` asserts `BodyClassical` for every branch of a branch
-derivation. -/
-def BranchClassical :
-    {Γ Γ' Δ Δ' : Context} → {l : List ((Expression × Expression) × Context)} →
-    {T T' : DataType} → BranchDerivation Γ Γ' Δ Δ' l T T' → Prop
-  | _, _, _, _, _, _, _, .nil .. => True
-  | _, _, _, _, _, _, _, .cons _ dBody b' => BodyClassical dBody ∧ BranchClassical b'
-
-/-- The `ctrl` obligation under the classical/block-diagonal erasure hypothesis. -/
-def CtrlKrausOfClassical : Prop :=
-  ∀ {Γ Γ' Δ Δ' : Context} {l : List ((Expression × Expression) × Context)}
-    {e : Expression} {T T' : DataType}
-    (hWF : Context.WellFormed (Γ ++ Γ' ++ Δ ++ Δ'))
-    (dMix : MixedDerivation (Γ ++ Δ) e T)
-    (hO : Ortho T (l.map (Prod.fst ∘ Prod.fst)))
-    (dB : BranchDerivation Γ Γ' Δ Δ' l T T')
-    (_hbody : BranchClassical dB)
-    (hE : ∀ x, x ∈ Context.dom Δ → Erases x T' (l.map (Prod.snd ∘ Prod.fst)))
-    (σ : Valuation (Γ ++ Γ')),
-    IsKraus (PureMatrix (.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE) σ)
-
-
-/-- Replace the value of variable `x` (of type `T`) in a valuation. -/
-def Valuation.set : ∀ {Γ : Context}, Valuation Γ → (x : Variable) → (T : DataType)
-    → Value T → Valuation Γ
-  | [], .nil, _, _, _ => .nil
-  | (y, S) :: Γ, .cons v τ, x, T, w =>
-      if h : y = x ∧ S = T then .cons (h.2 ▸ w) τ
-      else .cons v (Valuation.set τ x T w)
-
-@[simp] theorem Valuation.set_nil (x : Variable) (T : DataType) (w : Value T) :
-    (Valuation.nil : Valuation []).set x T w = .nil := rfl
-
-theorem Valuation.set_cons_same {y : Variable} {S : DataType} {Γ : Context}
-    (v : Value S) (τ : Valuation Γ) {x : Variable} {T : DataType} (w : Value T)
-    (h : y = x ∧ S = T) :
-    (Valuation.cons v τ : Valuation ((y, S) :: Γ)).set x T w = .cons (h.2 ▸ w) τ := by
-  rw [Valuation.set, dite_eq_left h]
-
-theorem Valuation.set_cons_other {y : Variable} {S : DataType} {Γ : Context}
-    (v : Value S) (τ : Valuation Γ) {x : Variable} {T : DataType} (w : Value T)
-    (h : ¬ (y = x ∧ S = T)) :
-    (Valuation.cons v τ : Valuation ((y, S) :: Γ)).set x T w
-      = .cons v (τ.set x T w) := by
-  rw [Valuation.set, dite_eq_right h]
-
-/-- Looking up the variable just overwritten returns the new value. -/
-theorem Valuation.lookup_set_same {Γ : Context} (τ : Valuation Γ) {x : Variable}
-    {T : DataType} (w : Value T) (h : (x, T) ∈ Γ) :
-    (τ.set x T w).lookup x T = some w := by
-  induction τ with
-  | nil => simp at h
-  | cons v τ ih =>
-      rename_i y S Γ'
-      by_cases hc : y = x ∧ S = T
-      · obtain ⟨hy, hST⟩ := hc
-        subst hy; subst hST
-        rw [Valuation.set_cons_same v τ w ⟨rfl, rfl⟩]
-        rw [Valuation.lookup.eq_2]
-        simp
-      · rw [Valuation.set_cons_other v τ w hc]
-        rw [Valuation.lookup.eq_2, dite_eq_right hc]
-        apply ih
-        rcases List.mem_cons.mp h with h' | h'
-        · obtain ⟨hxy, hTS⟩ := Prod.mk.inj h'
-          exact absurd ⟨hxy.symm, hTS.symm⟩ hc
-        · exact h'
-
-/-- Looking up any other variable is unaffected by `set`. -/
-theorem Valuation.lookup_set_other {Γ : Context} (τ : Valuation Γ) {x : Variable}
-    {T : DataType} (w : Value T) {y : Variable} {S : DataType} (hne : y ≠ x) :
-    (τ.set x T w).lookup y S = τ.lookup y S := by
-  induction τ with
-  | nil => rfl
-  | cons v τ ih =>
-      rename_i z U Γ'
-      by_cases hc : z = x ∧ U = T
-      · rw [Valuation.set_cons_same v τ w hc]
-        rw [Valuation.lookup.eq_2, Valuation.lookup.eq_2]
-        have hzy : ¬ (z = y ∧ U = S) := by
-          intro h; exact hne (by rw [← h.1, hc.1])
-        rw [dite_eq_right hzy, dite_eq_right hzy]
-      · rw [Valuation.set_cons_other v τ w hc]
-        rw [Valuation.lookup.eq_2, Valuation.lookup.eq_2]
-        by_cases hzy : z = y ∧ U = S
-        · rw [dite_eq_left hzy, dite_eq_left hzy]
-        · rw [dite_eq_right hzy, dite_eq_right hzy]
-          exact ih
-
 theorem SpanD.basis_aux (n : Nat) :
     ∀ {T : DataType} {e : Expression} (_h : SpanD T e)
       {Γc Γ : Context} (d : PureDerivation Γc Γ e T), d.depth ≤ n →
@@ -4489,115 +4400,7 @@ theorem BranchDerivation.patterns_row_le_one
   · exact BranchDerivation.patterns_basis b hb hsub
   · exact patternSum_sublist_le_one hsub hb b.patterns (BranchDerivation.patterns_map b)
 
-/-! ## Erasure semantics: list-level orthogonality -/
-
-/-! The `ctrl` rule requires that every branch body "uncomputes" the quantum
-variables in `Δ`.  The semantic content is that any two bodies whose expressions
-belong to the erased list are cross-orthogonal across differing values of the
-erased variable.  We isolate this as `ErasesSemList` and prove it by induction
-on the `Erases` derivation.  This first block contains the base case
-(`erasesVar`) and its single-derivation core `qvar_cross`. -/
-
-theorem qvar_cross {Γc1 Γc2 : Context} {x : Variable} {T' : DataType}
-    (hw1 : Γc1.WellFormed) (hx1 : x ∉ Γc1.dom)
-    (hw2 : Γc2.WellFormed) (hx2 : x ∉ Γc2.dom)
-    (σ1 : Valuation Γc1) (σ2 : Valuation Γc2)
-    (τ1 τ2 : Valuation [(x, T')])
-    (h : τ1.lookup x T' ≠ τ2.lookup x T') :
-    ∑ v, pureAmplitude (PureDerivation.hasTypeQVar hw1 hx1) σ1 τ1 v *
-       star (pureAmplitude (PureDerivation.hasTypeQVar hw2 hx2) σ2 τ2 v) = 0 := by
-  simp only [pureAmplitude.eq_4]
-  have hl1 : τ1.lookup x T' = some τ1.singleton := by
-    cases τ1 with
-    | cons w tail => cases tail with | nil =>
-      rw [Valuation.lookup.eq_2, dite_eq_left ⟨rfl, rfl⟩]; rfl
-  have hl2 : τ2.lookup x T' = some τ2.singleton := by
-    cases τ2 with
-    | cons w tail => cases tail with | nil =>
-      rw [Valuation.lookup.eq_2, dite_eq_left ⟨rfl, rfl⟩]; rfl
-  rw [hl1, hl2] at h
-  have hne : τ1.singleton ≠ τ2.singleton := fun he => h (by rw [he])
-  rw [Finset.sum_eq_zero]
-  intro v _
-  by_cases hv : v = τ1.singleton
-  · rw [ite_eq_left hv]
-    have hv2 : ¬ v = τ2.singleton := by rw [hv]; exact hne
-    rw [ite_eq_right hv2]; simp
-  · rw [ite_eq_right hv]; simp
-
-theorem var_cross_aux (n : Nat) :
-    ∀ {Γc1 Γc2 Γq1 Γq2 : Context} {x : Variable} {T' : DataType}
-      (hx1 : (x, T') ∈ Γq1) (hx2 : (x, T') ∈ Γq2)
-      (d1 : PureDerivation Γc1 Γq1 (.var x) T')
-      (d2 : PureDerivation Γc2 Γq2 (.var x) T'),
-      d1.depth + d2.depth ≤ n →
-      ∀ (σ1 : Valuation Γc1) (σ2 : Valuation Γc2)
-        (τ1 : Valuation Γq1) (τ2 : Valuation Γq2),
-      τ1.lookup x T' ≠ τ2.lookup x T' →
-      ∑ v, pureAmplitude d1 σ1 τ1 v * star (pureAmplitude d2 σ2 τ2 v) = 0 := by
-  induction n with
-  | zero =>
-      intro Γc1 Γc2 Γq1 Γq2 x T' hx1 hx2 d1 d2 hd σ1 σ2 τ1 τ2 h
-      cases d1 with
-      | hasTypeCVar hw => simp at hx1
-      | hasTypeQVar hw hx =>
-          cases d2 with
-          | hasTypeCVar hw2 => simp at hx2
-          | hasTypeQVar hw2 hx2' => exact qvar_cross hw hx hw2 hx2' σ1 σ2 τ1 τ2 h
-          | hasTypePurePerm hw1 hw2 d2' hp1 hp2 =>
-              simp only [PureDerivation.depth] at hd; omega
-      | hasTypePurePerm hw1 hw2 d1' hp1 hp2 =>
-          simp only [PureDerivation.depth] at hd; omega
-  | succ n ih =>
-      intro Γc1 Γc2 Γq1 Γq2 x T' hx1 hx2 d1 d2 hd σ1 σ2 τ1 τ2 h
-      cases d1 with
-      | hasTypeCVar hw => simp at hx1
-      | hasTypeQVar hw hx =>
-          cases d2 with
-          | hasTypeCVar hw2 => simp at hx2
-          | hasTypeQVar hw2 hx2' => exact qvar_cross hw hx hw2 hx2' σ1 σ2 τ1 τ2 h
-          | hasTypePurePerm hw1 hw2 d2' hp1 hp2 =>
-              simp only [PureDerivation.depth] at hd
-              simp only [pureAmplitude.eq_7]
-              have hx2' : (x, T') ∈ _ := hp2.symm.mem_iff.mp hx2
-              have hlook : Valuation.lookup (Valuation.reorder hp2 τ2) x T'
-                  = τ2.lookup x T' := Valuation.lookup_reorder hp2 τ2 hx2' hx2
-              have h' : τ1.lookup x T' ≠ (Valuation.reorder hp2 τ2).lookup x T' := by
-                rw [hlook]; exact h
-              exact ih hx1 hx2' (PureDerivation.hasTypeQVar hw hx) d2'
-                (by simp only [PureDerivation.depth]; omega) σ1
-                (Valuation.reorder hp1 σ2) τ1 (Valuation.reorder hp2 τ2) h'
-      | hasTypePurePerm hw1 hw2 d1' hp1 hp2 =>
-          simp only [PureDerivation.depth] at hd
-          simp only [pureAmplitude.eq_7]
-          have hx1' : (x, T') ∈ _ := hp2.symm.mem_iff.mp hx1
-          have hlook : Valuation.lookup (Valuation.reorder hp2 τ1) x T'
-              = τ1.lookup x T' := Valuation.lookup_reorder hp2 τ1 hx1' hx1
-          have h' : (Valuation.reorder hp2 τ1).lookup x T' ≠ τ2.lookup x T' := by
-            rw [hlook]; exact h
-          exact ih hx1' hx2 d1' d2 (by omega)
-            (Valuation.reorder hp1 σ1) σ2 (Valuation.reorder hp2 τ1) τ2 h'
-
-/-- List-level erasure orthogonality: any two bodies whose expressions occur in
-the erased list have cross-orthogonal amplitudes across differing values of the
-erased variable. -/
-def ErasesSemList (x : Variable) (T' : DataType) (bs : List Expression) : Prop :=
-  ∀ (e1 : Expression), e1 ∈ bs → ∀ (e2 : Expression), e2 ∈ bs →
-  ∀ {Γc1 Γc2 Γq1 Γq2 : Context}
-    (_hx1 : (x, T') ∈ Γq1) (_hx2 : (x, T') ∈ Γq2)
-    (d1 : PureDerivation Γc1 Γq1 e1 T') (d2 : PureDerivation Γc2 Γq2 e2 T')
-    (σ1 : Valuation Γc1) (σ2 : Valuation Γc2)
-    (τ1 : Valuation Γq1) (τ2 : Valuation Γq2),
-    τ1.lookup x T' ≠ τ2.lookup x T' →
-    ∑ v, pureAmplitude d1 σ1 τ1 v * star (pureAmplitude d2 σ2 τ2 v) = 0
-
-theorem erasesVar_sem_list (x : Variable) (T' : DataType) (n : Nat) :
-    ErasesSemList x T' (List.replicate n (.var x)) := by
-  intro e1 he1 e2 he2 Γc1 Γc2 Γq1 Γq2 hx1 hx2 d1 d2 σ1 σ2 τ1 τ2 h
-  have h1 : e1 = .var x := List.eq_of_mem_replicate he1
-  have h2 : e2 = .var x := List.eq_of_mem_replicate he2
-  subst h1; subst h2
-  exact var_cross_aux (d1.depth + d2.depth) hx1 hx2 d1 d2 (le_refl _) σ1 σ2 τ1 τ2 h
+/-! ## Relative-phase application amplitude -/
 
 theorem gphase_appAmplitude {Γc Γq Δrv : Context} {e : Expression} {T' : DataType}
     {γ : RealConstant} (dp : PureDerivation [] Δrv (.var "x") T')
@@ -4609,94 +4412,6 @@ theorem gphase_appAmplitude {Γc Γq Δrv : Context} {e : Expression} {T' : Data
   rw [show (phase γ - phase γ) = 0 from sub_self _]
   rw [zero_smul, add_zero]
   rw [Matrix.mul_smul, Matrix.mul_one, Matrix.smul_apply, smul_eq_mul]
-
-theorem gphase_unwrap_aux (n : Nat) :
-    ∀ {x : Variable} {Γc Γq : Context} {e : Expression} {T' : DataType} {γ : RealConstant}
-      (d : PureDerivation Γc Γq (e ▹ gphase T' γ) T')
-      (σ : Valuation Γc) (τ : Valuation Γq) (hx : (x, T') ∈ Γq), d.depth ≤ n →
-      ∃ (Γc' Γq' : Context) (de : PureDerivation Γc' Γq' e T')
-        (σ' : Valuation Γc') (τ' : Valuation Γq'),
-        (x, T') ∈ Γq' ∧ τ'.lookup x T' = τ.lookup x T' ∧
-        ∀ v, pureAmplitude d σ τ v = phase γ * pureAmplitude de σ' τ' v := by
-  induction n with
-  | zero =>
-      intro x Γc Γq e T' γ d σ τ hx hd
-      cases d with
-      | hasTypePureApp df de => cases df <;> simp only [PureDerivation.depth] at hd <;> omega
-      | hasTypePurePerm hw1 hw2 d' hp1 hp2 => simp only [PureDerivation.depth] at hd; omega
-  | succ n ih =>
-      intro x Γc Γq e T' γ d σ τ hx hd
-      cases d with
-      | hasTypePureApp df de =>
-          cases df with
-          | hasTypeRphase dp =>
-              exact ⟨Γc, Γq, de, σ, τ, hx, rfl, fun v => gphase_appAmplitude dp de σ τ v⟩
-      | hasTypePurePerm hw1 hw2 d' hp1 hp2 =>
-          simp only [PureDerivation.depth] at hd
-          have hx' : (x, T') ∈ _ := hp2.symm.mem_iff.mp hx
-          obtain ⟨Γc', Γq', de, σ', τ', hx'', hlook, hamp⟩ :=
-            ih d' (Valuation.reorder hp1 σ) (Valuation.reorder hp2 τ) hx' (by omega)
-          refine ⟨Γc', Γq', de, σ', τ', hx'', ?_, fun v => ?_⟩
-          · rw [hlook, Valuation.lookup_reorder hp2 τ hx' hx]
-          · rw [pureAmplitude.eq_7]; exact hamp v
-
-theorem erasesGphase_sem {x : Variable} {T' : DataType} {l1 l2 : List Expression}
-    {e : Expression} {γ : RealConstant}
-    (h : ErasesSemList x T' (l1 ++ e :: l2)) :
-    ErasesSemList x T' (l1 ++ (e ▹ gphase T' γ) :: l2) := by
-  intro e1 he1 e2 he2 Γc1 Γc2 Γq1 Γq2 hx1 hx2 d1 d2 σ1 σ2 τ1 τ2 hlook
-  have hX1 : e1 = (e ▹ gphase T' γ) ∨ e1 ∈ l1 ++ e :: l2 := by
-    simp only [List.mem_append, List.mem_cons] at he1
-    rcases he1 with hh | hh | hh
-    · exact Or.inr (List.mem_append_left _ hh)
-    · exact Or.inl hh
-    · exact Or.inr (List.mem_append_right _ (List.mem_cons_of_mem _ hh))
-  have hX2 : e2 = (e ▹ gphase T' γ) ∨ e2 ∈ l1 ++ e :: l2 := by
-    simp only [List.mem_append, List.mem_cons] at he2
-    rcases he2 with hh | hh | hh
-    · exact Or.inr (List.mem_append_left _ hh)
-    · exact Or.inl hh
-    · exact Or.inr (List.mem_append_right _ (List.mem_cons_of_mem _ hh))
-  have hmem : e ∈ l1 ++ e :: l2 := by simp
-  rcases hX1 with rfl | h1old <;> rcases hX2 with rfl | h2old
-  · -- both gphase
-    obtain ⟨Γc1', Γq1', de1, σ1', τ1', hx1', hl1, ha1⟩ :=
-      gphase_unwrap_aux d1.depth d1 σ1 τ1 hx1 (le_refl _)
-    obtain ⟨Γc2', Γq2', de2, σ2', τ2', hx2', hl2, ha2⟩ :=
-      gphase_unwrap_aux d2.depth d2 σ2 τ2 hx2 (le_refl _)
-    have hlook' : τ1'.lookup x T' ≠ τ2'.lookup x T' := by rw [hl1, hl2]; exact hlook
-    have hinner := h e hmem e hmem hx1' hx2' de1 de2 σ1' σ2' τ1' τ2' hlook'
-    rw [show (∑ v, pureAmplitude d1 σ1 τ1 v * star (pureAmplitude d2 σ2 τ2 v))
-        = (∑ v, pureAmplitude de1 σ1' τ1' v * star (pureAmplitude de2 σ2' τ2' v))
-          * (phase γ * star (phase γ)) from ?_]
-    · rw [hinner, zero_mul]
-    · rw [Finset.sum_mul]
-      apply Finset.sum_congr rfl; intro v _
-      rw [ha1 v, ha2 v, star_mul]
-      ring
-  · -- e1 gphase, e2 old
-    obtain ⟨Γc1', Γq1', de1, σ1', τ1', hx1', hl1, ha1⟩ :=
-      gphase_unwrap_aux d1.depth d1 σ1 τ1 hx1 (le_refl _)
-    have hlook' : τ1'.lookup x T' ≠ τ2.lookup x T' := by rw [hl1]; exact hlook
-    have hinner := h e hmem e2 h2old hx1' hx2 de1 d2 σ1' σ2 τ1' τ2 hlook'
-    rw [show (∑ v, pureAmplitude d1 σ1 τ1 v * star (pureAmplitude d2 σ2 τ2 v))
-        = phase γ * (∑ v, pureAmplitude de1 σ1' τ1' v * star (pureAmplitude d2 σ2 τ2 v)) from ?_]
-    · rw [hinner, mul_zero]
-    · rw [Finset.mul_sum]
-      apply Finset.sum_congr rfl; intro v _
-      rw [ha1 v]; ring
-  · -- e1 old, e2 gphase
-    obtain ⟨Γc2', Γq2', de2, σ2', τ2', hx2', hl2, ha2⟩ :=
-      gphase_unwrap_aux d2.depth d2 σ2 τ2 hx2 (le_refl _)
-    have hlook' : τ1.lookup x T' ≠ τ2'.lookup x T' := by rw [hl2]; exact hlook
-    have hinner := h e1 h1old e hmem hx1 hx2' d1 de2 σ1 σ2' τ1 τ2' hlook'
-    rw [show (∑ v, pureAmplitude d1 σ1 τ1 v * star (pureAmplitude d2 σ2 τ2 v))
-        = star (phase γ) * (∑ v, pureAmplitude d1 σ1 τ1 v * star (pureAmplitude de2 σ2' τ2' v)) from ?_]
-    · rw [hinner, mul_zero]
-    · rw [Finset.mul_sum]
-      apply Finset.sum_congr rfl; intro v _
-      rw [ha2 v, star_mul]; ring
-  · exact h e1 h1old e2 h2old hx1 hx2 d1 d2 σ1 σ2 τ1 τ2 hlook
 
 /-! ## Erasure semantics, part 1: the syntactic shape of erased bodies -/
 
@@ -5894,72 +5609,6 @@ theorem supp_ctrl {x : Variable} {Tx Tctrl T' : DataType}
           have hres := ih d' (by omega) hx' hh' (Valuation.reorder hpΓ σ) (Valuation.reorder hpΔ τ) v hv
           rw [Valuation.lookup_reorder hpΔ τ hx' hx] at hres
           exact hres
-
-/-- List-level support for an `Erases` derivation: there is a type `Tx` and a
-projection `proj` such that every body in the list whose derivation outputs `v`
-with nonzero amplitude has the erased variable's value equal to `proj v`. -/
-def ErasesSem (x : Variable) (T' : DataType) (bs : List Expression) : Prop :=
-  ∃ (Tx : DataType) (proj : Value T' → Value Tx),
-    ∀ (e : Expression), e ∈ bs → ∀ {Γc Γq : Context}
-      (d : PureDerivation Γc Γq e T') (_hx : (x, Tx) ∈ Γq),
-      d.Hygienic → Supp d x Tx proj
-
-theorem Erases.sem {x : Variable} {T' : DataType} {bs : List Expression}
-    (h : Erases x T' bs) : ErasesSem x T' bs := by
-  induction h with
-  | erasesVar n T =>
-      obtain ⟨proj, hp⟩ := supp_var x T n
-      exact ⟨T, proj, fun e he Γc Γq d hx _hh => hp e he d hx⟩
-  | erasesGphase T l1 e0 l2 γ h_inner ih =>
-      obtain ⟨Tx, proj, hsem⟩ := ih
-      exact ⟨Tx, proj, fun e he Γc Γq d hx hh =>
-        supp_gphase proj hsem e he d hx hh⟩
-  | erasesCtrl T T' e l l1 l2 h_inner ih =>
-      obtain ⟨Tx, proj, hsem⟩ := ih
-      refine ⟨Tx, proj, ?_⟩
-      intro e0 he0 Γc Γq d hx hh
-      simp only [List.mem_append, List.mem_cons] at he0
-      rcases he0 with he0 | rfl | he0
-      · exact hsem e0 (List.mem_append_left _ (List.mem_append_left _ he0)) d hx hh
-      · exact supp_ctrl proj (fun b hb Γc' Γq' db hx' hh' =>
-          hsem b (List.mem_append_left _ (List.mem_append_right _ hb)) db hx' hh') d hx hh
-      · exact hsem e0 (List.mem_append_right _ he0) d hx hh
-  | erasesPair0 T₀ T₁ l h_inner ih =>
-      obtain ⟨Tx, proj0, hsem⟩ := ih
-      refine ⟨Tx, (fun v => proj0 v.unpair.1), ?_⟩
-      intro e he Γc Γq d hx hh
-      simp only [List.mem_map] at he
-      obtain ⟨p, hp, rfl⟩ := he
-      exact supp_pair0 proj0
-        (fun a ha Γc' Γq' da hx' hh' => hsem a ha da hx' hh')
-        (List.mem_map.mpr ⟨p, hp, rfl⟩)
-        (Erases.shape h_inner p.1 (List.mem_map.mpr ⟨p, hp, rfl⟩)) d hx hh
-  | erasesPair1 T₀ T₁ l h_inner ih =>
-      obtain ⟨Tx, proj1, hsem⟩ := ih
-      refine ⟨Tx, (fun v => proj1 v.unpair.2), ?_⟩
-      intro e he Γc Γq d hx hh
-      simp only [List.mem_map] at he
-      obtain ⟨p, hp, rfl⟩ := he
-      exact supp_pair1 proj1
-        (fun b hb Γc' Γq' db hx' hh' => hsem b hb db hx' hh')
-        (List.mem_map.mpr ⟨p, hp, rfl⟩)
-        (Erases.shape h_inner p.2 (List.mem_map.mpr ⟨p, hp, rfl⟩)) d hx hh
-
-theorem Supp.sum_mul_star_eq_zero {Γc1 Γc2 Γq1 Γq2 : Context} {e1 e2 : Expression}
-    {Tr : DataType} {d1 : PureDerivation Γc1 Γq1 e1 Tr} {d2 : PureDerivation Γc2 Γq2 e2 Tr}
-    {x : Variable} {Tx : DataType} {proj : Value Tr → Value Tx}
-    (h1 : Supp d1 x Tx proj) (h2 : Supp d2 x Tx proj)
-    (σ1 : Valuation Γc1) (σ2 : Valuation Γc2)
-    (τ1 : Valuation Γq1) (τ2 : Valuation Γq2)
-    (hne : Valuation.lookup τ1 x Tx ≠ Valuation.lookup τ2 x Tx) :
-    ∑ v, pureAmplitude d1 σ1 τ1 v * star (pureAmplitude d2 σ2 τ2 v) = 0 := by
-  apply Finset.sum_eq_zero
-  intro v _
-  by_cases h0 : pureAmplitude d1 σ1 τ1 v = 0
-  · rw [h0, zero_mul]
-  · by_cases h0' : pureAmplitude d2 σ2 τ2 v = 0
-    · rw [h0', star_zero, mul_zero]
-    · exact absurd ((h1 σ1 τ1 v h0).trans (h2 σ2 τ2 v h0').symm) hne
 
 theorem binding_var_align (x : Variable) (T : DataType) (n : Nat) :
     ∀ (e : Expression), e ∈ List.replicate n (.var x) →
