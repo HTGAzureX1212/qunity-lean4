@@ -6878,4 +6878,35 @@ def CtrlDiagHyg : Prop :=
 theorem ctrlDiagHyg : CtrlDiagHyg :=
   fun hWF dMix hO dB hE σ hh => ctrl_diag_of_erases hWF dMix hO dB hE σ hh
 
+def CtrlBlockHyg : Prop :=
+  ∀ {Γ Γ' Δ Δ' : Context} {l : List ((Expression × Expression) × Context)}
+    {e : Expression} {T T' : DataType}
+    (hWF : Context.WellFormed (Γ ++ Γ' ++ Δ ++ Δ'))
+    (dMix : MixedDerivation (Γ ++ Δ) e T)
+    (hO : Ortho T (l.map (Prod.fst ∘ Prod.fst)))
+    (dB : BranchDerivation Γ Γ' Δ Δ' l T T')
+    (hE : ∀ x, x ∈ Context.dom Δ → Erases x T' (l.map (Prod.snd ∘ Prod.fst)))
+    (_hh : (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE).Hygienic)
+    (σ : Valuation (Γ ++ Γ')) (δ : Valuation Δ),
+    IsKraus (fun (a : Valuation Δ') (v : Value T') =>
+      PureMatrix (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE) σ (δ.append a) v)
+
+def CtrlKrausHyg : Prop :=
+  ∀ {Γ Γ' Δ Δ' : Context} {l : List ((Expression × Expression) × Context)}
+    {e : Expression} {T T' : DataType}
+    (hWF : Context.WellFormed (Γ ++ Γ' ++ Δ ++ Δ'))
+    (dMix : MixedDerivation (Γ ++ Δ) e T)
+    (hO : Ortho T (l.map (Prod.fst ∘ Prod.fst)))
+    (dB : BranchDerivation Γ Γ' Δ Δ' l T T')
+    (hE : ∀ x, x ∈ Context.dom Δ → Erases x T' (l.map (Prod.snd ∘ Prod.fst)))
+    (_hh : (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE).Hygienic)
+    (σ : Valuation (Γ ++ Γ')),
+    IsKraus (PureMatrix (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE) σ)
+
+theorem ctrlKrausHyg_of_blocks (hd : CtrlDiagHyg) (hb : CtrlBlockHyg) : CtrlKrausHyg := by
+  intro Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE hh σ
+  exact ctrl_isKraus_of_blocks hWF dMix hO dB hE σ
+    (fun δ δ' hne a a' => hd hWF dMix hO dB hE σ hh δ δ' hne a a')
+    (fun δ => hb hWF dMix hO dB hE hh σ δ)
+
 end Qunity
