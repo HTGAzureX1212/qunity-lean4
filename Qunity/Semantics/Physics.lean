@@ -209,6 +209,23 @@ theorem isKraus_blockDiagonal {Δ Δ' Y : Type*} [Fintype Δ] [Fintype Δ'] [Fin
   rw [Matrix.le_iff] at hb
   exact hb
 
+theorem isKraus_submatrix_equiv {X X' Y : Type*}
+    [Fintype X] [DecidableEq X] [Fintype X'] [DecidableEq X'] [Fintype Y]
+    (e : X' ≃ X) (M : Matrix X Y ℂ) :
+    IsKraus (M.submatrix e id) ↔ IsKraus M := by
+  unfold IsKraus
+  rw [Matrix.le_iff, Matrix.le_iff]
+  have hgram : ((M.submatrix e id) * (M.submatrix e id).conjTranspose)
+      = (M * M.conjTranspose).submatrix e e := by
+    rw [Matrix.conjTranspose_submatrix]
+    rw [Matrix.submatrix_mul M M.conjTranspose e id e (Function.bijective_id)]
+  have hsub : ((1 : Matrix X X ℂ) - M * M.conjTranspose).submatrix e e
+      = 1 - (M * M.conjTranspose).submatrix e e := by
+    ext i j
+    simp [Matrix.submatrix_apply, Matrix.one_apply, e.injective.eq_iff]
+  rw [hgram, ← hsub]
+  exact Matrix.posSemidef_submatrix_equiv e
+
 /-- The coherent abstraction rule `λ e ↦ e'` is the composite of the Kraus
 operators of `e'` and `e†`. -/
 theorem isKraus_coherentAbs {Δ X Y : Type*} [Fintype Δ] [Fintype X] [Fintype Y]
@@ -2132,6 +2149,91 @@ def CtrlKraus : Prop :=
     (hE : ∀ x, x ∈ Context.dom Δ → Erases x T' (l.map (Prod.snd ∘ Prod.fst)))
     (σ : Valuation (Γ ++ Γ')),
     IsKraus (PureMatrix (.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE) σ)
+
+theorem ctrl_isKraus_of_blocks
+    {Γ Γ' Δ Δ' : Context} {l : List ((Expression × Expression) × Context)}
+    {e : Expression} {T T' : DataType}
+    (hWF : Context.WellFormed (Γ ++ Γ' ++ Δ ++ Δ'))
+    (dMix : MixedDerivation (Γ ++ Δ) e T)
+    (hO : Ortho T (l.map (Prod.fst ∘ Prod.fst)))
+    (dB : BranchDerivation Γ Γ' Δ Δ' l T T')
+    (hE : ∀ x, x ∈ Context.dom Δ → Erases x T' (l.map (Prod.snd ∘ Prod.fst)))
+    (σ : Valuation (Γ ++ Γ'))
+    (hdiag : ∀ (δ δ' : Valuation Δ), δ ≠ δ' → ∀ (a a' : Valuation Δ'),
+      ∑ v : Value T',
+        PureMatrix (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE) σ (δ.append a) v *
+        star (PureMatrix (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE) σ (δ'.append a') v) = 0)
+    (hblock : ∀ δ : Valuation Δ,
+      IsKraus (fun (a : Valuation Δ') (v : Value T') =>
+        PureMatrix (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE) σ (δ.append a) v)) :
+    IsKraus (PureMatrix (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE) σ) := by
+  let eq : (Valuation Δ' × Valuation Δ) ≃ Valuation (Δ ++ Δ') :=
+    { toFun := fun p => p.2.append p.1
+      invFun := fun τ => ((Valuation.split (Γ := Δ) (Δ := Δ') τ).2,
+        (Valuation.split (Γ := Δ) (Δ := Δ') τ).1)
+      left_inv := by
+        intro p
+        obtain ⟨a, δ⟩ := p
+        show ((Valuation.split (Γ := Δ) (Δ := Δ') (δ.append a)).2,
+          (Valuation.split (Γ := Δ) (Δ := Δ') (δ.append a)).1) = (a, δ)
+        rw [Valuation.split_append]
+      right_inv := by
+        intro τ
+        exact (Valuation.split_append_inv Δ Δ' τ).symm }
+  let M' : Matrix (Valuation Δ' × Valuation Δ) (Value T') ℂ :=
+    fun p v =>
+      PureMatrix (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE) σ (eq p) v
+  have hdiag' : ∀ (δ δ' : Valuation Δ), δ ≠ δ' → ∀ (a a' : Valuation Δ'),
+      ∑ y, M' (a, δ) y * star (M' (a', δ') y) = 0 := by
+    intro δ δ' hne a a'
+    exact hdiag δ δ' hne a a'
+  have hblock' : ∀ δ : Valuation Δ,
+      IsKraus (fun (a : Valuation Δ') (y : Value T') => M' (a, δ) y) := by
+    intro δ
+    exact hblock δ
+  have hM' : IsKraus M' := isKraus_blockDiagonal M' hdiag' hblock'
+  have h := (isKraus_submatrix_equiv eq.symm M').mpr hM'
+  have heq : M'.submatrix eq.symm id =
+      PureMatrix (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE) σ := by
+    ext τ v
+    change M' (eq.symm τ) v = PureMatrix (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE) σ τ v
+    change PureMatrix (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE) σ (eq (eq.symm τ)) v =
+      PureMatrix (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE) σ τ v
+    rw [eq.apply_symm_apply]
+  rwa [heq] at h
+
+
+def CtrlDiag : Prop :=
+  ∀ {Γ Γ' Δ Δ' : Context} {l : List ((Expression × Expression) × Context)}
+    {e : Expression} {T T' : DataType}
+    (hWF : Context.WellFormed (Γ ++ Γ' ++ Δ ++ Δ'))
+    (dMix : MixedDerivation (Γ ++ Δ) e T)
+    (hO : Ortho T (l.map (Prod.fst ∘ Prod.fst)))
+    (dB : BranchDerivation Γ Γ' Δ Δ' l T T')
+    (hE : ∀ x, x ∈ Context.dom Δ → Erases x T' (l.map (Prod.snd ∘ Prod.fst)))
+    (σ : Valuation (Γ ++ Γ')),
+    ∀ (δ δ' : Valuation Δ), δ ≠ δ' → ∀ (a a' : Valuation Δ'),
+      ∑ v : Value T',
+        PureMatrix (.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE) σ (δ.append a) v *
+        star (PureMatrix (.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE) σ (δ'.append a') v) = 0
+
+def CtrlBlock : Prop :=
+  ∀ {Γ Γ' Δ Δ' : Context} {l : List ((Expression × Expression) × Context)}
+    {e : Expression} {T T' : DataType}
+    (hWF : Context.WellFormed (Γ ++ Γ' ++ Δ ++ Δ'))
+    (dMix : MixedDerivation (Γ ++ Δ) e T)
+    (hO : Ortho T (l.map (Prod.fst ∘ Prod.fst)))
+    (dB : BranchDerivation Γ Γ' Δ Δ' l T T')
+    (hE : ∀ x, x ∈ Context.dom Δ → Erases x T' (l.map (Prod.snd ∘ Prod.fst)))
+    (σ : Valuation (Γ ++ Γ')) (δ : Valuation Δ),
+    IsKraus (fun (a : Valuation Δ') (v : Value T') =>
+      PureMatrix (.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE) σ (δ.append a) v)
+
+theorem ctrlKraus_of_diag_block (hd : CtrlDiag) (hb : CtrlBlock) : CtrlKraus := by
+  intro Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE σ
+  exact ctrl_isKraus_of_blocks hWF dMix hO dB hE σ
+    (fun δ δ' hne a a' => hd hWF dMix hO dB hE σ δ δ' hne a a')
+    (fun δ => hb hWF dMix hO dB hE σ δ)
 
 structure PhysUpTo (n : Nat) : Prop where
   pure : ∀ {Γ Δ : Context} {e : Expression} {T : DataType}
