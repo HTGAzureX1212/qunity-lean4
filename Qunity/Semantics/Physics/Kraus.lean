@@ -335,13 +335,11 @@ theorem bit_cases (v : Value Bit) :
   | inr b => cases b; exact Or.inr rfl
 
 theorem Value.univ_bit : (Finset.univ : Finset (Value Bit)) =
-    ({(Value.inl .unit : Value Bit), (Value.inr .unit : Value Bit)} : Finset (Value Bit)) := by
-  decide
+    ({(Value.inl .unit : Value Bit), (Value.inr .unit : Value Bit)} : Finset (Value Bit)) := by decide
 
 /-- A sum over the two values of `Bit`. -/
 theorem Value.sum_bit {α : Type*} [AddCommMonoid α] (f : Value Bit → α) :
-    (∑ v, f v) = f (Value.inl .unit : Value Bit) + f (Value.inr .unit : Value Bit) := by
-  rw [Value.univ_bit, Finset.sum_insert (by decide), Finset.sum_singleton, add_comm]
+    (∑ v, f v) = f (Value.inl .unit : Value Bit) + f (Value.inr .unit : Value Bit) := by rw [Value.univ_bit, Finset.sum_insert (by decide), Finset.sum_singleton, add_comm]
 
 theorem gate_inl_inl (θ φ ρ : RealConstant) :
     gateAmplitude θ φ ρ (.inl .unit) (.inl .unit) = (Real.cos (θ.eval / 2) : ℂ) := rfl
@@ -355,8 +353,7 @@ theorem gate_inr_inr (θ φ ρ : RealConstant) :
     gateAmplitude θ φ ρ (.inr .unit) (.inr .unit) =
       Complex.exp (Complex.I * ((φ.eval + ρ.eval) : ℂ)) * (Real.cos (θ.eval / 2) : ℂ) := rfl
 
-theorem star_ofReal' (r : ℝ) : star ((r:ℂ)) = (r:ℂ) := by
-  rw [Complex.star_def]; exact Complex.conj_ofReal r
+theorem star_ofReal' (r : ℝ) : star ((r:ℂ)) = (r:ℂ) := by rw [Complex.star_def]; exact Complex.conj_ofReal r
 
 theorem star_exp_neg (r : ℝ) :
     star (Complex.exp (Complex.I * (r:ℂ))) = Complex.exp (-(Complex.I * (r:ℂ))) := by
@@ -397,12 +394,10 @@ theorem cos_sin_one (x : ℝ) :
 
 theorem diag_inl (c s u : ℂ) (hu : u * star u = 1)
     (h : c * star c + s * star s = 1) :
-    c * star c + (u*s) * star (u*s) = 1 := by
-  rw [unit_mul_star u hu s]; exact h
+    c * star c + (u*s) * star (u*s) = 1 := by rw [unit_mul_star u hu s]; exact h
 
 theorem neg_exp_mul_star (r : ℝ) :
-    (-Complex.exp (Complex.I * (r:ℂ))) * star (-Complex.exp (Complex.I * (r:ℂ))) = 1 := by
-  rw [star_neg, neg_mul_neg, exp_mul_star]
+    (-Complex.exp (Complex.I * (r:ℂ))) * star (-Complex.exp (Complex.I * (r:ℂ))) = 1 := by rw [star_neg, neg_mul_neg, exp_mul_star]
 
 theorem offdiag_inl_inr (c s eφ eφρ eρ : ℂ) (hc : star c = c) (hs : star s = s)
     (h : eφ * star eφρ = star eρ) :

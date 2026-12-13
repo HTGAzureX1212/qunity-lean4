@@ -851,8 +851,7 @@ theorem Valuation.lookup_pair_second {Δ Δ₀ Δ₁ : Context}
       Valuation.lookup_split_right (Γ := Δ ++ Δ₀) (Δ := Δ₁) τ hΔ₁ hnot']
 
 theorem Context.dom_subset_append_left (Γ Δ : Context) :
-    Context.dom Γ ⊆ Context.dom (Γ ++ Δ) := by
-  rw [Context.dom_append]; exact Finset.subset_union_left
+    Context.dom Γ ⊆ Context.dom (Γ ++ Δ) := by rw [Context.dom_append]; exact Finset.subset_union_left
 
 theorem PureDerivation.hygienic_left {Γc Δ Δ₀ Δ₁ : Context} {a b : Expression} {T₀ T₁ : DataType}
     (hΓ : Context.WellFormed Γc) (hΔ : Context.WellFormed (Δ ++ Δ₀ ++ Δ₁))

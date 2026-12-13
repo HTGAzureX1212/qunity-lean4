@@ -192,8 +192,7 @@ def right (T T' : DataType) (p : Pattern T') : Pattern (T ⊕ T') where
 end Pattern
 
 theorem patternSum_append {T : DataType} (ps qs : List (Pattern T)) :
-    patternSum (ps ++ qs) = patternSum ps + patternSum qs := by
-  simp [patternSum, List.map_append, List.sum_append]
+    patternSum (ps ++ qs) = patternSum ps + patternSum qs := by simp [patternSum, List.map_append, List.sum_append]
 
 theorem patternSum_map_left (T T' : DataType) (ps : List (Pattern T)) :
     patternSum (ps.map (Pattern.left T T'))
@@ -323,8 +322,7 @@ theorem leftMatrix_conjTranspose_mul_add (T T' : DataType) :
 theorem patternSum_sum (T T' : DataType) (ps₁ : List (Pattern T)) (ps₂ : List (Pattern T')) :
     patternSum (ps₁.map (Pattern.left T T') ++ ps₂.map (Pattern.right T T'))
       = Matrix.conjTranspose (leftMatrix T T') * patternSum ps₁ * leftMatrix T T' +
-        Matrix.conjTranspose (rightMatrix T T') * patternSum ps₂ * rightMatrix T T' := by
-  rw [patternSum_append, patternSum_map_left, patternSum_map_right]
+        Matrix.conjTranspose (rightMatrix T T') * patternSum ps₂ * rightMatrix T T' := by rw [patternSum_append, patternSum_map_left, patternSum_map_right]
 
 /-- The `spanningSum` step of Lemma 4.9: if the two components resolve the
 identity, then so does the sum-typed family. -/
@@ -668,8 +666,7 @@ def NonCtrl : Expression → Prop
   | .application _ e => NonCtrl e
 
 theorem Context.dom_append (Γ Δ : Context) :
-    Context.dom (Γ ++ Δ) = Context.dom Γ ∪ Context.dom Δ := by
-  simp [Context.dom, List.map_append, List.toFinset_append]
+    Context.dom (Γ ++ Δ) = Context.dom Γ ∪ Context.dom Δ := by simp [Context.dom, List.map_append, List.toFinset_append]
 
 theorem pure_dom_subset_freeVariables_aux (n : Nat) :
     ∀ {Γ Δ : Context} {e : Expression} {T : DataType}
@@ -1778,8 +1775,7 @@ theorem Pattern.basis_of_spanD {T : DataType} {e : Expression} (h : SpanD T e)
   exact SpanD.basis_aux d.depth h d (le_refl _) .nil σ v
 
 theorem Pattern.basis_idem {T : DataType} {p : Pattern T} (h : p.Basis)
-    (σ : Valuation p.Γ) (v : Value T) : star (p.mat σ v) * p.mat σ v = p.mat σ v := by
-  rcases h σ v with h | h <;> simp [h]
+    (σ : Valuation p.Γ) (v : Value T) : star (p.mat σ v) * p.mat σ v = p.mat σ v := by rcases h σ v with h | h <;> simp [h]
 
 theorem Spanning.pattern_basis {T : DataType} {es : List Expression} (h : Spanning T es)
     (p : Pattern T) (hp : p.e ∈ es) : p.Basis :=
