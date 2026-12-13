@@ -6917,7 +6917,8 @@ mutual
     | _, _, _, _, .hasTypeQVar _ _ => True
     | _, _, _, _, .hasTypePurePair _ _ d₀ d₁ => PureDeep d₀ ∧ PureDeep d₁
     | _, _, _, _, .hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE =>
-        (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE).Hygienic
+        ((PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE).Hygienic ∧
+          MixedDeep dMix) ∧ BranchDeep dB
     | _, _, _, _, .hasTypePureApp df de => ProgDeep df ∧ PureDeep de
     | _, _, _, _, .hasTypePurePerm _ _ d _ _ => PureDeep d
   def MixedDeep : {Δ : Context} → {e : Expression} → {T : DataType} →
@@ -6935,6 +6936,11 @@ mutual
     | _, _, .hasTypeRphase dp => PureDeep dp
     | _, _, .hasTypeChannel df => ProgDeep df
     | _, _, .hasChannelTypeAbs dp dm => PureDeep dp ∧ MixedDeep dm
+  /-- Deep freshness for a branch derivation: every branch body is deep-fresh. -/
+  def BranchDeep : {Γ Γ' Δ Δ' : Context} → {l : List ((Expression × Expression) × Context)} →
+      {T T' : DataType} → BranchDerivation Γ Γ' Δ Δ' l T T' → Prop
+    | _, _, _, _, _, _, _, .nil .. => True
+    | _, _, _, _, _, _, _, .cons _ dBody b' => PureDeep dBody ∧ BranchDeep b'
 end
 
 structure PhysUpToH (n : Nat) : Prop where
@@ -6998,7 +7004,8 @@ theorem phys_step_H (hblock : CtrlBlockHyg) {n : Nat} (ih : PhysUpToH n) : PhysU
           (ih.pure d₀ (le_trans (le_max_left _ _) hd) h₀ σ)
           (ih.pure d₁ (le_trans (le_max_right _ _) hd) h₁ σ)
     | hasTypeCtrl Γ₀ Γ₁ Δ₀ Δ₁ l e₀ Tctrl Tret hWF dMix hO dB hE =>
-        exact (ctrlKrausHyg_of_blocks ctrlDiagHyg hblock) hWF dMix hO dB hE hdeep σ
+        obtain ⟨⟨hh, _hdmix⟩, _hdb⟩ := hdeep
+        exact (ctrlKrausHyg_of_blocks ctrlDiagHyg hblock) hWF dMix hO dB hE hh σ
     | hasTypePureApp df de =>
         simp only [PureDeep] at hdeep
         obtain ⟨hdf, hde⟩ := hdeep
@@ -7389,5 +7396,54 @@ theorem ctrl_block_isKraus
         exact mul_le_mul_of_nonneg_left (hrow u) (hprob u).1
     _ = ∑ u, (prob u).re := by simp
     _ ≤ 1 := hprob_sum
+
+theorem branchBodyKraus_of_deep {n : Nat} (ihn : PhysUpToH n)
+    {Γ Γ' Δ Δ' : Context} {l : List ((Expression × Expression) × Context)}
+    {T T' : DataType} (dB : BranchDerivation Γ Γ' Δ Δ' l T T')
+    (hd : dB.depth ≤ n) (hdeep : BranchDeep dB) (σ : Valuation (Γ ++ Γ')) :
+    BranchBodyKraus dB σ := by
+  suffices h : ∀ m, ∀ {Γ Γ' Δ Δ' : Context}
+      {l : List ((Expression × Expression) × Context)} {T T' : DataType}
+      (d : BranchDerivation Γ Γ' Δ Δ' l T T'), d.depth ≤ m → d.depth ≤ n →
+      ∀ σ, BranchDeep d → BranchBodyKraus d σ by
+    exact h dB.depth dB (le_refl _) hd σ hdeep
+  intro m
+  induction m with
+  | zero =>
+      intro Γ Γ' Δ Δ' l T T' d hd0 hdn σ hdeep
+      cases d with
+      | nil => trivial
+      | cons dPat dBody b' => simp only [BranchDerivation.depth] at hd0; omega
+  | succ m ih =>
+      intro Γ Γ' Δ Δ' l T T' d hd0 hdn σ hdeep
+      cases d with
+      | nil => trivial
+      | cons dPat dBody b' =>
+          rename_i Γⱼ eⱼ eⱼ' l'
+          simp only [BranchDerivation.depth] at hd0 hdn
+          obtain ⟨hhead, htail⟩ := hdeep
+          refine ⟨?_, ?_⟩
+          · intro σⱼ
+            exact ihn.pure dBody (by omega) hhead (σ.append σⱼ)
+          · exact ih b' (by omega) (by omega) σ htail
+
+theorem complex_sum_re_eq_rowReal {T : DataType} (ps : List (Pattern T)) (u : Value T) :
+    ((ps.map fun (p : Pattern T) => ∑ σ, p.mat σ u).sum).re = rowReal ps u := by
+  unfold rowReal
+  induction ps with
+  | nil => simp
+  | cons p ps ih =>
+      simp only [List.map_cons, List.sum_cons, Complex.add_re]
+      rw [ih]
+      congr 1
+      rw [Complex.re_sum]
+
+theorem rowReal_le_one {T : DataType} (ps : List (Pattern T)) (u : Value T)
+    (h : (ps.map fun (p : Pattern T) => ∑ σ, p.mat σ u).sum ≤ (1 : ℂ)) :
+    rowReal ps u ≤ 1 := by
+  have hre : ((ps.map fun (p : Pattern T) => ∑ σ, p.mat σ u).sum).re ≤ 1 := by
+    have hh := (Complex.le_def.mp h).1
+    simpa using hh
+  rwa [complex_sum_re_eq_rowReal] at hre
 
 end Qunity
