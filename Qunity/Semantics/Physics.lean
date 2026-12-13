@@ -6224,4 +6224,83 @@ theorem Supp.sum_mul_star_eq_zero {Γc1 Γc2 Γq1 Γq2 : Context} {e1 e2 : Expre
     · rw [h0', star_zero, mul_zero]
     · exact absurd ((h1 σ1 τ1 v h0).trans (h2 σ2 τ2 v h0').symm) hne
 
+theorem ctrl_diag_of_support
+    {Γ Γ' Δ Δ' : Context} {l : List ((Expression × Expression) × Context)}
+    {e : Expression} {T T' : DataType}
+    (hWF : Context.WellFormed (Γ ++ Γ' ++ Δ ++ Δ'))
+    (dMix : MixedDerivation (Γ ++ Δ) e T)
+    (hO : Ortho T (l.map (Prod.fst ∘ Prod.fst)))
+    (dB : BranchDerivation Γ Γ' Δ Δ' l T T')
+    (hE : ∀ x, x ∈ Context.dom Δ → Erases x T' (l.map (Prod.snd ∘ Prod.fst)))
+    (σ : Valuation (Γ ++ Γ'))
+    (hh : (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE).Hygienic)
+    (halign : ∀ x, x ∈ Context.dom Δ →
+      ∃ (Tx : DataType) (proj : Value T' → Value Tx),
+        (x, Tx) ∈ Δ ∧
+        ∀ (e' : Expression), e' ∈ l.map (Prod.snd ∘ Prod.fst) →
+          ∀ {Γc Γq : Context} (dBody : PureDerivation Γc Γq e' T')
+            (_hxq : (x, Tx) ∈ Γq), dBody.Hygienic → Supp dBody x Tx proj) :
+    ∀ (δ δ' : Valuation Δ), δ ≠ δ' → ∀ (a a' : Valuation Δ'),
+      ∑ v : Value T',
+        PureMatrix (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE) σ (δ.append a) v *
+        star (PureMatrix (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE) σ (δ'.append a') v) = 0 := by
+  -- abbreviation for the ctrl derivation
+  let d := PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF dMix hO dB hE
+  let probD : Valuation Δ → Value T → ℂ := fun δ u =>
+    mixedAmplitude dMix
+      ((Valuation.split (Γ := Γ) (Δ := Γ') σ).1.append δ)
+      ((Valuation.split (Γ := Γ) (Δ := Γ') σ).1.append δ) u u
+  have hprob : ∀ (δ : Valuation Δ) (a : Valuation Δ'),
+      (Valuation.split (Γ := Δ) (Δ := Δ') (δ.append a)).1 = δ := by
+    intro δ a; rw [Valuation.split_append]
+  have hamp : ∀ (δ : Valuation Δ) (a : Valuation Δ') (v : Value T'),
+      PureMatrix d σ (δ.append a) v = branchAmplitude dB (probD δ) σ (δ.append a) v := by
+    intro δ a v
+    rw [PureMatrix, pureAmplitude.eq_8]
+    congr 1
+    funext u
+    rw [hprob δ a]
+  -- well-formedness of Δ, for valuation extensionality
+  have hΔΔ' : Context.WellFormed (Δ ++ Δ') := Context.WellFormed.of_append_right4 hWF
+  have hΔ : Context.WellFormed Δ := (Context.concatenation_well_formed_iff_disjoint.mp hΔΔ').1
+  have hΔnodup : Δ.Nodup := Context.WellFormed.nodup hΔ
+  have hhb : dB.HygienicBodies := PureDerivation.ctrl_branchHygienic hh
+  intro δ δ' hne a a'
+  -- find an erased variable where δ and δ' differ
+  have hex : ∃ (x : Variable) (S : DataType), (x, S) ∈ Δ ∧
+      Valuation.lookup δ x S ≠ Valuation.lookup δ' x S := by
+    by_contra h
+    apply hne
+    apply Valuation.ext hΔnodup
+    intro x S hxS
+    by_contra hne2
+    exact h ⟨x, S, hxS, hne2⟩
+  obtain ⟨x, S, hxS, hneS⟩ := hex
+  have hxdom : x ∈ Context.dom Δ :=
+    (Context.mem_dom_iff_in_context x Δ).mpr (List.mem_map.mpr ⟨(x, S), hxS, rfl⟩)
+  obtain ⟨Tx, proj, hxT, hsupp⟩ := halign x hxdom
+  have hTxS : Tx = S := Context.WellFormed.binding_unique hΔ hxT hxS
+  have hne_x : Valuation.lookup δ x Tx ≠ Valuation.lookup δ' x Tx := by
+    rw [hTxS]; exact hneS
+  -- the common body-support hypothesis, as needed by branchAmplitude_support
+  have H : ∀ {Γⱼ : Context} {eⱼ' : Expression}
+      (dBody : PureDerivation (Γ ++ Γ' ++ Γⱼ) (Δ ++ Δ') eⱼ' T'),
+      eⱼ' ∈ l.map (Prod.snd ∘ Prod.fst) → dBody.Hygienic →
+      ∀ (σ' : Valuation (Γ ++ Γ' ++ Γⱼ)) (τ' : Valuation (Δ ++ Δ')) (v' : Value T'),
+        pureAmplitude dBody σ' τ' v' ≠ 0 → Valuation.lookup τ' x Tx = some (proj v') := by
+    intro Γⱼ eⱼ' dBody hmem hbodhyg σ' τ' v' hamp'
+    exact hsupp eⱼ' hmem dBody (List.mem_append_left Δ' hxT) hbodhyg σ' τ' v' hamp'
+  -- pointwise: the two amplitudes cannot both be nonzero
+  apply Finset.sum_eq_zero
+  intro v _
+  by_cases h1 : branchAmplitude dB (probD δ) σ (δ.append a) v = 0
+  · rw [hamp δ a v, hamp δ' a' v, h1, zero_mul]
+  · by_cases h2 : branchAmplitude dB (probD δ') σ (δ'.append a') v = 0
+    · rw [hamp δ a v, hamp δ' a' v, h2, star_zero, mul_zero]
+    · have hl1 := branchAmplitude_support x Tx proj dB (probD δ) hhb H σ (δ.append a) v h1
+      have hl2 := branchAmplitude_support x Tx proj dB (probD δ') hhb H σ (δ'.append a') v h2
+      rw [Valuation.lookup_append_left _ _ hxT] at hl1
+      rw [Valuation.lookup_append_left _ _ hxT] at hl2
+      exact absurd (hl1.trans hl2.symm) hne_x
+
 end Qunity
