@@ -6303,4 +6303,238 @@ theorem ctrl_diag_of_support
       rw [Valuation.lookup_append_left _ _ hxT] at hl2
       exact absurd (hl1.trans hl2.symm) hne_x
 
+theorem binding_var_align (x : Variable) (T : DataType) (n : Nat) :
+    ∀ (e : Expression), e ∈ List.replicate n (.var x) →
+      ∀ {Γc Γq : Context} (d : PureDerivation Γc Γq e T),
+        x ∉ Context.dom Γc → x ∉ d.branchNames →
+        (x, T) ∈ Γq ∨ ∀ (σ : Valuation Γc) (τ : Valuation Γq) (v : Value T),
+          pureAmplitude d σ τ v = 0 := by
+  intro e he
+  have hev : e = .var x := List.eq_of_mem_replicate he
+  subst hev
+  suffices h : ∀ m, ∀ {Γc Γq : Context} (d : PureDerivation Γc Γq (.var x) T),
+      d.depth ≤ m → x ∉ Context.dom Γc → x ∉ d.branchNames →
+      (x, T) ∈ Γq ∨ ∀ (σ : Valuation Γc) (τ : Valuation Γq) (v : Value T),
+        pureAmplitude d σ τ v = 0 by
+    exact fun Γc Γq d => h d.depth d (le_refl _)
+  intro m
+  induction m with
+  | zero =>
+      intro Γc Γq d hd hx hb
+      cases d with
+      | hasTypeCVar hΓ =>
+          exfalso
+          apply hx
+          rw [Context.mem_dom_iff_in_context]
+          exact List.mem_map.mpr ⟨(x, T), by simp, rfl⟩
+      | hasTypeQVar h hq => exact Or.inl (by simp)
+      | hasTypePurePerm _ _ _ _ _ => simp only [PureDerivation.depth] at hd; omega
+  | succ m ih =>
+      intro Γc Γq d hd hx hb
+      cases d with
+      | hasTypeCVar hΓ =>
+          exfalso
+          apply hx
+          rw [Context.mem_dom_iff_in_context]
+          exact List.mem_map.mpr ⟨(x, T), by simp, rfl⟩
+      | hasTypeQVar h hq => exact Or.inl (by simp)
+      | hasTypePurePerm hΓ' hΔ' d' hpΓ hpΔ =>
+          rename_i Γ₀ Δ₀
+          simp only [PureDerivation.depth] at hd
+          have hx' : x ∉ Context.dom Γ₀ := by
+            rw [Context.permutation_preserves_dom hpΓ]; exact hx
+          have hb' : x ∉ d'.branchNames := by
+            simpa only [PureDerivation.branchNames, PureDerivation.branchNamesList] using hb
+          rcases ih d' (by omega) hx' hb' with h | h
+          · left
+            exact hpΔ.mem_iff.mp h
+          · right
+            intro σ τ v
+            rw [pureAmplitude.eq_7]
+            exact h (Valuation.reorder hpΓ σ) (Valuation.reorder hpΔ τ) v
+
+theorem binding_gphase_align {x : Variable} {Tx : DataType} {T : DataType}
+    {l1 l2 : List Expression} {e0 : Expression} {γ : RealConstant}
+    (halign : ∀ (e : Expression), e ∈ l1 ++ e0 :: l2 →
+      ∀ {Γc Γq : Context} (d : PureDerivation Γc Γq e T),
+        x ∉ Context.dom Γc → x ∉ d.branchNames →
+        (x, Tx) ∈ Γq ∨ ∀ (σ : Valuation Γc) (τ : Valuation Γq) (v : Value T),
+          pureAmplitude d σ τ v = 0) :
+    ∀ (e : Expression), e ∈ l1 ++ (e0 ▹ gphase T γ) :: l2 →
+      ∀ {Γc Γq : Context} (d : PureDerivation Γc Γq e T),
+        x ∉ Context.dom Γc → x ∉ d.branchNames →
+        (x, Tx) ∈ Γq ∨ ∀ (σ : Valuation Γc) (τ : Valuation Γq) (v : Value T),
+          pureAmplitude d σ τ v = 0 := by
+  intro e he
+  simp only [List.mem_append, List.mem_cons] at he
+  rcases he with he | rfl | he
+  · exact halign e (List.mem_append_left _ he)
+  · intro Γc Γq d hx hb
+    suffices h : ∀ m, ∀ {Γc Γq : Context} (d : PureDerivation Γc Γq (e0 ▹ gphase T γ) T),
+        d.depth ≤ m → x ∉ Context.dom Γc → x ∉ d.branchNames →
+        (x, Tx) ∈ Γq ∨ ∀ (σ : Valuation Γc) (τ : Valuation Γq) (v : Value T),
+          pureAmplitude d σ τ v = 0 by
+      exact h d.depth d (le_refl _) hx hb
+    intro m
+    induction m with
+    | zero =>
+        intro Γc Γq d hd hx hb
+        cases d with
+        | hasTypePureApp df de => cases df <;> simp only [PureDerivation.depth] at hd <;> omega
+        | hasTypePurePerm _ _ _ _ _ => simp only [PureDerivation.depth] at hd; omega
+    | succ m ih =>
+        intro Γc Γq d hd hx hb
+        cases d with
+        | hasTypePureApp df de =>
+            cases df with
+            | hasTypeRphase dp =>
+                have hbde : x ∉ de.branchNames := by
+                  simpa only [PureDerivation.branchNames, PureDerivation.branchNamesList] using hb
+                rcases halign e0 (by simp) de hx hbde with hmem | hzero
+                · exact Or.inl hmem
+                · right
+                  intro σ τ v
+                  simp only [gphase]
+                  rw [gphase_appAmplitude dp de σ τ v, hzero σ τ v, mul_zero]
+        | hasTypePurePerm hΓ' hΔ' d' hpΓ hpΔ =>
+            rename_i Γ₀ Δ₀
+            simp only [PureDerivation.depth] at hd
+            have hx' : x ∉ Context.dom Γ₀ := by
+              rw [Context.permutation_preserves_dom hpΓ]; exact hx
+            have hb' : x ∉ d'.branchNames := by
+              simpa only [PureDerivation.branchNames, PureDerivation.branchNamesList] using hb
+            have hres := ih d' (by omega) hx' hb'
+            rcases hres with hmem | hzero
+            · exact Or.inl (hpΔ.mem_iff.mp hmem)
+            · right
+              intro σ τ v
+              rw [pureAmplitude.eq_7]
+              exact hzero (Valuation.reorder hpΓ σ) (Valuation.reorder hpΔ τ) v
+  · exact halign e (List.mem_append_right _ (List.mem_cons_of_mem _ he))
+
+theorem binding_pair0_align {x : Variable} {Tx T₀ T₁ : DataType}
+    {l : List (Expression × Expression)}
+    (halign0 : ∀ (a : Expression), a ∈ l.map Prod.fst →
+      ∀ {Γc Γq : Context} (d : PureDerivation Γc Γq a T₀),
+        x ∉ Context.dom Γc → x ∉ d.branchNames →
+        (x, Tx) ∈ Γq ∨ ∀ (σ : Valuation Γc) (τ : Valuation Γq) (v : Value T₀),
+          pureAmplitude d σ τ v = 0) :
+    ∀ (e : Expression), e ∈ l.map (fun p => #(p.1, p.2)) →
+      ∀ {Γc Γq : Context} (d : PureDerivation Γc Γq e (T₀ ⊗ T₁)),
+        x ∉ Context.dom Γc → x ∉ d.branchNames →
+        (x, Tx) ∈ Γq ∨ ∀ (σ : Valuation Γc) (τ : Valuation Γq) (v : Value (T₀ ⊗ T₁)),
+          pureAmplitude d σ τ v = 0 := by
+  intro e he Γc Γq d hx hb
+  simp only [List.mem_map] at he
+  obtain ⟨p, _hp, rfl⟩ := he
+  -- membership in the erased list for the first component
+  have hmem : p.1 ∈ l.map Prod.fst := List.mem_map.mpr ⟨p, _hp, rfl⟩
+  suffices h : ∀ m, ∀ {Γc Γq : Context} (d : PureDerivation Γc Γq (#(p.1, p.2)) (T₀ ⊗ T₁)),
+      d.depth ≤ m → x ∉ Context.dom Γc → x ∉ d.branchNames →
+      (x, Tx) ∈ Γq ∨ ∀ (σ : Valuation Γc) (τ : Valuation Γq) (v : Value (T₀ ⊗ T₁)),
+        pureAmplitude d σ τ v = 0 by
+    exact h d.depth d (le_refl _) hx hb
+  intro m
+  induction m with
+  | zero =>
+      intro Γc Γq d hd hx hb
+      cases d <;> simp only [PureDerivation.depth] at hd <;> omega
+  | succ m ih =>
+      intro Γc Γq d hd hx hb
+      cases d with
+      | hasTypePurePair hΓ hΔ d₀ d₁ =>
+          rename_i Δ Δ₀ Δ₁
+          have hb0 : x ∉ d₀.branchNames := by
+            intro hc
+            apply hb
+            simp only [PureDerivation.branchNames, PureDerivation.branchNamesList, List.mem_toFinset]
+            exact List.mem_append_left _ (by
+              simp only [PureDerivation.branchNames, List.mem_toFinset] at hc; exact hc)
+          rcases halign0 p.1 hmem d₀ hx hb0 with hmem0 | hzero0
+          · left
+            rcases List.mem_append.mp hmem0 with h | h
+            · exact List.mem_append_left Δ₁ (List.mem_append_left Δ₀ h)
+            · exact List.mem_append_left Δ₁ (List.mem_append_right Δ h)
+          · right
+            intro σ τ v
+            cases v with
+            | pair v0 v1 =>
+                rw [pureAmplitude.eq_5]
+                simp only [Value.unpair, hzero0, zero_mul]
+      | hasTypePurePerm hΓ' hΔ' d' hpΓ hpΔ =>
+          rename_i Γ₀ Δ₀
+          simp only [PureDerivation.depth] at hd
+          have hx' : x ∉ Context.dom Γ₀ := by
+            rw [Context.permutation_preserves_dom hpΓ]; exact hx
+          have hb' : x ∉ d'.branchNames := by
+            simpa only [PureDerivation.branchNames, PureDerivation.branchNamesList] using hb
+          rcases ih d' (by omega) hx' hb' with hmem' | hzero'
+          · exact Or.inl (hpΔ.mem_iff.mp hmem')
+          · right
+            intro σ τ v
+            rw [pureAmplitude.eq_7]
+            exact hzero' (Valuation.reorder hpΓ σ) (Valuation.reorder hpΔ τ) v
+
+theorem binding_pair1_align {x : Variable} {Tx T₀ T₁ : DataType}
+    {l : List (Expression × Expression)}
+    (halign1 : ∀ (b : Expression), b ∈ l.map Prod.snd →
+      ∀ {Γc Γq : Context} (d : PureDerivation Γc Γq b T₁),
+        x ∉ Context.dom Γc → x ∉ d.branchNames →
+        (x, Tx) ∈ Γq ∨ ∀ (σ : Valuation Γc) (τ : Valuation Γq) (v : Value T₁),
+          pureAmplitude d σ τ v = 0) :
+    ∀ (e : Expression), e ∈ l.map (fun p => #(p.1, p.2)) →
+      ∀ {Γc Γq : Context} (d : PureDerivation Γc Γq e (T₀ ⊗ T₁)),
+        x ∉ Context.dom Γc → x ∉ d.branchNames →
+        (x, Tx) ∈ Γq ∨ ∀ (σ : Valuation Γc) (τ : Valuation Γq) (v : Value (T₀ ⊗ T₁)),
+          pureAmplitude d σ τ v = 0 := by
+  intro e he Γc Γq d hx hb
+  simp only [List.mem_map] at he
+  obtain ⟨p, _hp, rfl⟩ := he
+  have hmem : p.2 ∈ l.map Prod.snd := List.mem_map.mpr ⟨p, _hp, rfl⟩
+  suffices h : ∀ m, ∀ {Γc Γq : Context} (d : PureDerivation Γc Γq (#(p.1, p.2)) (T₀ ⊗ T₁)),
+      d.depth ≤ m → x ∉ Context.dom Γc → x ∉ d.branchNames →
+      (x, Tx) ∈ Γq ∨ ∀ (σ : Valuation Γc) (τ : Valuation Γq) (v : Value (T₀ ⊗ T₁)),
+        pureAmplitude d σ τ v = 0 by
+    exact h d.depth d (le_refl _) hx hb
+  intro m
+  induction m with
+  | zero =>
+      intro Γc Γq d hd hx hb
+      cases d <;> simp only [PureDerivation.depth] at hd <;> omega
+  | succ m ih =>
+      intro Γc Γq d hd hx hb
+      cases d with
+      | hasTypePurePair hΓ hΔ d₀ d₁ =>
+          rename_i Δ Δ₀ Δ₁
+          have hb1 : x ∉ d₁.branchNames := by
+            intro hc
+            apply hb
+            simp only [PureDerivation.branchNames, PureDerivation.branchNamesList, List.mem_toFinset]
+            exact List.mem_append_right _ (by
+              simp only [PureDerivation.branchNames, List.mem_toFinset] at hc; exact hc)
+          rcases halign1 p.2 hmem d₁ hx hb1 with hmem1 | hzero1
+          · left
+            rcases List.mem_append.mp hmem1 with h | h
+            · exact List.mem_append_left Δ₁ (List.mem_append_left Δ₀ h)
+            · exact List.mem_append_right _ h
+          · right
+            intro σ τ v
+            cases v with
+            | pair v0 v1 =>
+                rw [pureAmplitude.eq_5]
+                simp only [Value.unpair, hzero1, mul_zero]
+      | hasTypePurePerm hΓ' hΔ' d' hpΓ hpΔ =>
+          rename_i Γ₀ Δ₀
+          simp only [PureDerivation.depth] at hd
+          have hx' : x ∉ Context.dom Γ₀ := by
+            rw [Context.permutation_preserves_dom hpΓ]; exact hx
+          have hb' : x ∉ d'.branchNames := by
+            simpa only [PureDerivation.branchNames, PureDerivation.branchNamesList] using hb
+          rcases ih d' (by omega) hx' hb' with hmem' | hzero'
+          · exact Or.inl (hpΔ.mem_iff.mp hmem')
+          · right
+            intro σ τ v
+            rw [pureAmplitude.eq_7]
+            exact hzero' (Valuation.reorder hpΓ σ) (Valuation.reorder hpΔ τ) v
+
 end Qunity
