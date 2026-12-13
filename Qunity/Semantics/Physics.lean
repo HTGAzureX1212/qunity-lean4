@@ -2677,40 +2677,6 @@ theorem pairTerm_tensor (q : Pattern T) (q' : Pattern T') (h : Context.WellForme
 
 
 
-section
-variable {l m n p : Type*} [Fintype l] [Fintype m] [Fintype n] [Fintype p]
-
-theorem kroneckerMap_sum_right {ι : Type*} [Fintype ι]
-    (A : Matrix l m ℂ) (B : ι → Matrix n p ℂ) :
-    (∑ i, Matrix.kroneckerMap (· * ·) A (B i))
-      = Matrix.kroneckerMap (· * ·) A (∑ i, B i) := by
-  ext i j
-  simp only [Matrix.sum_apply, Matrix.kroneckerMap_apply, Finset.mul_sum]
-
-theorem kroneckerMap_sum_left {ι : Type*} [Fintype ι]
-    (A : ι → Matrix l m ℂ) (B : Matrix n p ℂ) :
-    (∑ i, Matrix.kroneckerMap (· * ·) (A i) B)
-      = Matrix.kroneckerMap (· * ·) (∑ i, A i) B := by
-  ext i j
-  simp only [Matrix.sum_apply, Matrix.kroneckerMap_apply, Finset.sum_mul]
-
-theorem kroneckerMap_add_right (A : Matrix l m ℂ) (B B' : Matrix n p ℂ) :
-    Matrix.kroneckerMap (· * ·) A B + Matrix.kroneckerMap (· * ·) A B'
-      = Matrix.kroneckerMap (· * ·) A (B + B') := by
-  ext i j
-  simp only [Matrix.add_apply, Matrix.kroneckerMap_apply, mul_add]
-
-theorem kroneckerMap_add_left (A A' : Matrix l m ℂ) (B : Matrix n p ℂ) :
-    Matrix.kroneckerMap (· * ·) A B + Matrix.kroneckerMap (· * ·) A' B
-      = Matrix.kroneckerMap (· * ·) (A + A') B := by
-  ext i j
-  simp only [Matrix.add_apply, Matrix.kroneckerMap_apply, add_mul]
-
-end
-
-
-
-
 theorem pairSum_fixed (q : Pattern T) (ps' : List (Pattern T'))
     (h : ∀ q', Context.WellFormed (q.Γ ++ q'.Γ)) :
     patternSum (ps'.map (fun q' => Pattern.pair q q' (h q')))
