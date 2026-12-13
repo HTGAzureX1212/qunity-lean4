@@ -4,7 +4,7 @@ import Qunity.Math.Reals
 
 namespace Qunity
 
-def Bit : DataType := .unit ⊕ .unit
+abbrev Bit : DataType := .unit ⊕ .unit
 
 class TensorPower (T : Type) where
   tensorPower : T -> Nat -> T

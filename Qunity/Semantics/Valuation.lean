@@ -1,6 +1,12 @@
+import Mathlib.Data.Fintype.Basic
+import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Data.Fintype.Prod
+import Mathlib.Data.Fintype.Sum
 import Qunity.Language.Types
 import Qunity.Math.List
 import Qunity.Typing.Context
+
+open scoped BigOperators
 
 namespace Qunity
 
@@ -127,3 +133,49 @@ theorem Valuation.enum_nodup : ∀ Γ, (enum Γ).Nodup
         obtain ⟨_, _, rfl⟩ := hτ₂
         apply hne
         exact congrArg (fun ρ => match ρ with | .cons v _ => v) heq
+
+/-! ### `Fintype` instances
+
+The value types and valuations are finite.  We build the instances from the
+canonical enumerations `Value.enum` / `Valuation.enum`; this way `Finset.univ`
+is definitionally the corresponding `List.toFinset`, so sums indexed by a
+`Fintype` and sums over the explicit enumerations agree (`List.sum_toFinset`).
+-/
+
+/-- Values of a product type are pairs of values. -/
+def Value.prodEquiv (A B : DataType) : Value (A ⊗ B) ≃ Value A × Value B where
+  toFun v := v.unpair
+  invFun p := .pair p.1 p.2
+  left_inv v := by cases v; rfl
+  right_inv p := by obtain ⟨a, b⟩ := p; rfl
+
+instance Value.instFintype (T : DataType) : Fintype (Value T) :=
+  Fintype.ofList (Value.enum T) (fun v => Value.mem_enum v)
+
+instance Valuation.instFintype (Γ : Context) : Fintype (Valuation Γ) :=
+  Fintype.ofList (Valuation.enum Γ) (fun v => Valuation.mem_enum v)
+
+/-- Summing a function over the canonical enumeration of `Value T` is the same
+as summing over the `Fintype` universe. -/
+theorem Value.sum_enum {T : DataType} {α : Type*} [AddCommMonoid α]
+    (f : Value T → α) : ((Value.enum T).map f).sum = ∑ v, f v := by
+  rw [← List.sum_toFinset f (Value.enum_nodup T)]
+  rfl
+
+/-- Summing a function over the canonical enumeration of `Valuation Γ` is the
+same as summing over the `Fintype` universe. -/
+theorem Valuation.sum_enum {Γ : Context} {α : Type*} [AddCommMonoid α]
+    (f : Valuation Γ → α) : ((Valuation.enum Γ).map f).sum = ∑ v, f v := by
+  rw [← List.sum_toFinset f (Valuation.enum_nodup Γ)]
+  rfl
+
+/-- Summing a function over the values of a product type factors as a double
+sum over the components. -/
+theorem Value.sum_product {A B : DataType} {α : Type*} [AddCommMonoid α]
+    (f : Value (A ⊗ B) → α) :
+    (∑ x, f x) = ∑ a, ∑ b, f (.pair a b) := by
+  rw [Fintype.sum_equiv (Value.prodEquiv A B) f (fun p => f (.pair p.1 p.2))]
+  · rw [Fintype.sum_prod_type]
+  · intro x
+    cases x with
+    | pair a b => rfl
