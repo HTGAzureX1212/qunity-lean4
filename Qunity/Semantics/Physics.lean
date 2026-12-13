@@ -7158,4 +7158,21 @@ theorem channel_isTNI_hyg (hblock : CtrlBlockHyg) {f : Program} {T T' : DataType
     IsTNI (ChannelKernel dk) :=
   (phys_all_H hblock dk.depth).channelTNI dk (le_refl _) hdeep
 
+theorem IsKraus.submatrix_injective {X X' Y : Type*}
+    [Fintype X] [DecidableEq X] [Fintype X'] [DecidableEq X'] [Fintype Y]
+    (f : X' → X) (hf : Function.Injective f) {M : Matrix X Y ℂ}
+    (h : IsKraus M) : IsKraus (M.submatrix f id) := by
+  unfold IsKraus at h ⊢
+  rw [Matrix.le_iff] at h ⊢
+  have hgram : ((M.submatrix f id) * (M.submatrix f id).conjTranspose)
+      = (M * M.conjTranspose).submatrix f f := by
+    rw [Matrix.conjTranspose_submatrix]
+    rw [Matrix.submatrix_mul M M.conjTranspose f id f (Function.bijective_id)]
+  have hsub : ((1 : Matrix X X ℂ) - M * M.conjTranspose).submatrix f f
+      = 1 - (M * M.conjTranspose).submatrix f f := by
+    ext i j
+    simp [Matrix.submatrix_apply, Matrix.one_apply, hf.eq_iff]
+  rw [hgram, ← hsub]
+  exact h.submatrix f
+
 end Qunity
