@@ -54,10 +54,6 @@ def IsKraus {X Y : Type*} [Fintype X] [Fintype Y] [DecidableEq X]
     (M : Matrix X Y ℂ) : Prop :=
   M * Matrix.conjTranspose M ≤ 1
 
-theorem isKraus_one {X : Type*} [Fintype X] [DecidableEq X] :
-    IsKraus (1 : Matrix X X ℂ) := by
-  unfold IsKraus
-  rw [Matrix.conjTranspose_one, Matrix.mul_one]
 
 /-- A Kraus operator is a contraction for the operator norm. -/
 theorem isKraus_norm {X Y : Type*} [Fintype X] [Fintype Y] [DecidableEq X]
@@ -109,12 +105,6 @@ theorem adjoint_le_one {X Y : Type*} [Fintype X] [Fintype Y] [DecidableEq X]
     nlinarith [norm_nonneg M]
   exact (CStarAlgebra.norm_le_one_iff_of_nonneg _ hpsd2.nonneg).mp hnorm2
 
-/-- The adjoint of a Kraus operator is again a Kraus operator. -/
-theorem isKraus_conjTranspose {X Y : Type*} [Fintype X] [Fintype Y]
-    [DecidableEq X] [DecidableEq Y] {M : Matrix X Y ℂ} (h : IsKraus M) :
-    IsKraus (Matrix.conjTranspose M) := by
-  unfold IsKraus at h ⊢
-  simpa using adjoint_le_one (M := Matrix.conjTranspose M) (by simpa using h)
 
 /-- Conjugation preserves the Löwner order. -/
 theorem conj_order {b c : Type*} [Fintype b] [Fintype c] [DecidableEq b]
@@ -150,29 +140,6 @@ theorem isKraus_comp {X Y Z : Type*} [Fintype X] [Fintype Y] [Fintype Z]
   rw [Matrix.mul_one]
   exact hA
 
-/-- A sub-convex combination of Kraus operators is again a Kraus operator:
-if the coefficients `w i` are nonnegative reals with `∑ w i ≤ 1`, then
-`∑ i, w i • B i` is Kraus whenever every `B i` is.  This is the algebraic
-content of the fact that classical mixing cannot increase the norm. -/
-theorem isKraus_convex {ι X Y : Type*} [Fintype ι] [Fintype X] [Fintype Y]
-    [DecidableEq X] [DecidableEq Y]
-    (w : ι → ℝ) (hw : ∀ i, 0 ≤ w i) (hw1 : (∑ i, w i) ≤ 1)
-    (B : ι → Matrix X Y ℂ) (hB : ∀ i, IsKraus (B i)) :
-    IsKraus (∑ i, ((w i : ℝ) : ℂ) • B i) := by
-  apply isKraus_of_norm
-  calc ‖∑ i, ((w i : ℝ) : ℂ) • B i‖
-      ≤ ∑ i, ‖((w i : ℝ) : ℂ) • B i‖ := norm_sum_le _ _
-    _ = ∑ i, w i * ‖B i‖ := by
-        apply Finset.sum_congr rfl
-        intro i _
-        rw [norm_smul]
-        simp [Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg (hw i)]
-    _ ≤ ∑ i, w i * 1 := by
-        apply Finset.sum_le_sum
-        intro i _
-        exact mul_le_mul_of_nonneg_left (isKraus_norm (hB i)) (hw i)
-    _ = ∑ i, w i := by simp
-    _ ≤ 1 := hw1
 
 theorem Matrix.posSemidef_blockDiagonal {o m : Type*} [Fintype o] [Fintype m] [DecidableEq o]
     (F : o → Matrix m m ℂ) (hF : ∀ k, (F k).PosSemidef) :
@@ -644,21 +611,6 @@ theorem isKraus_coherent_abs {Δ : Context} {e e' : Expression} {T T' : DataType
   rw [coherentMatrix_coherentAbs]
   exact isKraus_coherentAbs hp hq
 
-/-- **Coherent programs are Kraus operators**, assuming the same statement for
-pure expressions.  This isolates the remaining pure-expression obligations
-(the leaves, `pair`, `perm`, and especially `ctrl`) from the program rules. -/
-theorem coherentMatrix_isKraus
-    (hpure : ∀ {Γ Δ : Context} {e : Expression} {T : DataType}
-      (dp : PureDerivation Γ Δ e T) (σ : Valuation Γ), IsKraus (PureMatrix dp σ))
-    {f : Program} {T T' : DataType} (d : ProgramDerivation f (T ⇝ T')) :
-    IsKraus (CoherentMatrix d) := by
-  match d with
-  | .hasTypeGate => exact isKraus_coherent_gate _ _ _
-  | .hasTypeLeft => exact isKraus_coherent_left
-  | .hasTypeRight => exact isKraus_coherent_right
-  | .hasCoherentTypeAbs dp dq =>
-      exact isKraus_coherent_abs dp dq (hpure dp .nil) (hpure dq .nil)
-  | .hasTypeRphase dp => exact isKraus_coherent_rphase dp _ _ (hpure dp .nil)
 
 /-! ## Pure expressions: the leaves -/
 
@@ -776,41 +728,7 @@ theorem applyKernel_add {α : Type*} [Fintype α]
   ext x y
   simp only [applyKernel, Matrix.add_apply, add_mul, Finset.sum_add_distrib]
 
-/-- Swap the two outer blocks of a four-fold sum. -/
-theorem sum_swap_four {ι κ σ τ : Type*} [Fintype ι] [Fintype κ] [Fintype σ] [Fintype τ]
-    (f : ι → κ → σ → τ → ℂ) :
-    (∑ i, ∑ j, ∑ k, ∑ l, f i j k l) = ∑ k, ∑ l, ∑ i, ∑ j, f i j k l := by
-  calc (∑ i, ∑ j, ∑ k, ∑ l, f i j k l)
-      = ∑ i, ∑ k, ∑ j, ∑ l, f i j k l := by
-        apply Finset.sum_congr rfl; intro i _
-        exact Finset.sum_comm
-    _ = ∑ k, ∑ i, ∑ j, ∑ l, f i j k l := by
-        exact Finset.sum_comm
-    _ = ∑ k, ∑ i, ∑ l, ∑ j, f i j k l := by
-        apply Finset.sum_congr rfl; intro k _
-        apply Finset.sum_congr rfl; intro i _
-        exact Finset.sum_comm
-    _ = ∑ k, ∑ l, ∑ i, ∑ j, f i j k l := by
-        apply Finset.sum_congr rfl; intro k _
-        exact Finset.sum_comm
 
-/-- Kernels compose: the action of `applyKernel K L` is the composite action. -/
-theorem applyKernel_applyKernel {ΔK TK ΔL α : Type*}
-    [Fintype ΔK] [Fintype TK] [Fintype ΔL] [Fintype α]
-    (K : Matrix (ΔK × TK) (ΔK × TK) ℂ)
-    (L : Matrix (ΔL × ΔK) (ΔL × ΔK) ℂ) (X : Matrix (α × ΔL) (α × ΔL) ℂ) :
-    applyKernel (applyKernel K L) X = applyKernel K (applyKernel L X) := by
-  ext x y
-  obtain ⟨a, c⟩ := x
-  obtain ⟨a', c'⟩ := y
-  simp only [applyKernel, Finset.mul_sum, Finset.sum_mul]
-  rw [sum_swap_four (f := fun b b' w w' =>
-    K (w, c) (w', c') * L (b, w) (b', w') * X (a, b) (a', b'))]
-  apply Finset.sum_congr rfl; intro b _
-  apply Finset.sum_congr rfl; intro b' _
-  apply Finset.sum_congr rfl; intro w _
-  apply Finset.sum_congr rfl; intro w' _
-  ring
 
 /-- The rank-one kernel `M ρ M†` associated with a linear operator `M`. -/
 noncomputable def rankOneKernel (M : Matrix Δ T ℂ) :
@@ -882,14 +800,6 @@ theorem isCP_rankOneKernel (M : Matrix Δ T ℂ) : IsCP (rankOneKernel M) := by
   simpa using Matrix.PosSemidef.mul_mul_conjTranspose_same hX
     (Matrix.conjTranspose (liftRight (α := β) M))
 
-/-- Complete positivity is closed under composition of kernels. -/
-theorem isCP_applyKernel {ΔK TK ΔL : Type*}
-    [Fintype ΔK] [Fintype TK] [Fintype ΔL] [DecidableEq ΔK] [DecidableEq ΔL]
-    {K : Matrix (ΔK × TK) (ΔK × TK) ℂ} {L : Matrix (ΔL × ΔK) (ΔL × ΔK) ℂ}
-    (hK : IsCP K) (hL : IsCP L) : IsCP (applyKernel K L) := by
-  intro α _ _ X hX
-  rw [applyKernel_applyKernel]
-  exact hK α (applyKernel L X) (hL α X hX)
 
 /-! ### The `mix` rule -/
 
@@ -901,11 +811,6 @@ theorem MixedKernel_hasTypeMix {Δ : Context} {e : Expression} {T : DataType}
   obtain ⟨τ', v'⟩ := y
   simp only [MixedKernel, rankOneKernel, PureMatrix, mixedAmplitude.eq_1]
 
-theorem isCP_mixedMix {Δ : Context} {e : Expression} {T : DataType}
-    (hΔ : Context.WellFormed Δ) (dp : PureDerivation [] Δ e T) :
-    IsCP (MixedKernel (.hasTypeMix hΔ dp)) := by
-  rw [MixedKernel_hasTypeMix]
-  exact isCP_rankOneKernel _
 
 theorem isTNI_mixedMix {Δ : Context} {e : Expression} {T : DataType}
     (hΔ : Context.WellFormed Δ) (dp : PureDerivation [] Δ e T)
@@ -957,13 +862,6 @@ theorem MixedKernel_hasMixedTypeApp {Δ : Context} {e : Expression} {T : DataTyp
   simp only [MixedKernel, applyKernel, ChannelKernel, mixedAmplitude.eq_5]
   simp only [Value.sum_enum]
 
-theorem isCP_mixedApp {Δ : Context} {e : Expression} {T : DataType}
-    {f : Program} {T' : DataType} (df : ProgramDerivation f (T ⇛ T'))
-    (de : MixedDerivation Δ e T)
-    (hdf : IsCP (ChannelKernel df)) (hde : IsCP (MixedKernel de)) :
-    IsCP (MixedKernel (.hasMixedTypeApp df de)) := by
-  rw [MixedKernel_hasMixedTypeApp]
-  exact isCP_applyKernel hdf hde
 
 /-! ### Reindexing kernels -/
 
@@ -977,24 +875,6 @@ noncomputable def reindexKernel (e : β ≃ Δ) (K : Matrix (Δ × T) (Δ × T) 
     Matrix (β × T) (β × T) ℂ :=
   fun (b, v) (b', v') => K (e b, v) (e b', v')
 
-theorem applyKernel_reindexKernel {α : Type} [Fintype α] [DecidableEq α]
-    (e : β ≃ Δ) (K : Matrix (Δ × T) (Δ × T) ℂ) (X : Matrix (α × β) (α × β) ℂ) :
-    applyKernel (reindexKernel e K) X
-      = applyKernel K (fun (a, δ) (a', δ') => X (a, e.symm δ) (a', e.symm δ')) := by
-  ext x y
-  obtain ⟨a, c⟩ := x
-  obtain ⟨a', c'⟩ := y
-  simp only [applyKernel, reindexKernel]
-  rw [Fintype.sum_equiv e
-        (fun b => ∑ b', K (e b, c) (e b', c') * X (a, b) (a', b'))
-        (fun δ => ∑ b', K (δ, c) (e b', c') * X (a, e.symm δ) (a', b'))
-        (by intro b; simp)]
-  apply Finset.sum_congr rfl
-  intro δ _
-  rw [Fintype.sum_equiv e
-        (fun b' => K (δ, c) (e b', c') * X (a, e.symm δ) (a', b'))
-        (fun δ' => K (δ, c) (δ', c') * X (a, e.symm δ) (a', e.symm δ'))
-        (by intro b'; simp)]
 
 /-- Transport a linear map along an equivalence of input contexts. -/
 noncomputable def reindexMatrix (e : β ≃ Δ) (M : Matrix Δ T ℂ) : Matrix β T ℂ :=
@@ -1013,12 +893,6 @@ theorem isKraus_reindexMatrix (e : β ≃ Δ) {M : Matrix Δ T ℂ} (hM : IsKrau
   ext i j
   simp [Matrix.submatrix, Matrix.one_apply, e.injective.eq_iff]
 
-theorem isCP_reindexKernel (e : β ≃ Δ) {K : Matrix (Δ × T) (Δ × T) ℂ}
-    (hK : IsCP K) : IsCP (reindexKernel e K) := by
-  intro α _ _ X hX
-  rw [applyKernel_reindexKernel]
-  exact hK α (fun (a, δ) (a', δ') => X (a, e.symm δ) (a', e.symm δ'))
-    (hX.submatrix (fun x : α × Δ => (x.1, e.symm x.2)))
 
 theorem isTNI_reindexKernel (e : β ≃ Δ) {K : Matrix (Δ × T) (Δ × T) ℂ}
     (hK : IsTNI K) : IsTNI (reindexKernel e K) := by
@@ -1053,12 +927,6 @@ theorem MixedKernel_hasMixedTypePerm {Δ Δ' : Context} {e : Expression} {T : Da
   rw [mixedAmplitude.eq_2]
   simp [Valuation.reorderEquiv]
 
-theorem isCP_mixedPerm {Δ Δ' : Context} {e : Expression} {T : DataType}
-    (a : Context.WellFormed Δ') (d : MixedDerivation Δ e T) (hperm : List.Perm Δ Δ')
-    (hd : IsCP (MixedKernel d)) :
-    IsCP (MixedKernel (.hasMixedTypePerm a d hperm)) := by
-  rw [MixedKernel_hasMixedTypePerm]
-  exact isCP_reindexKernel _ hd
 
 theorem isTNI_mixedPerm {Δ Δ' : Context} {e : Expression} {T : DataType}
     (a : Context.WellFormed Δ') (d : MixedDerivation Δ e T) (hperm : List.Perm Δ Δ')
@@ -1266,11 +1134,6 @@ def IsTP {Δ T : Type*} [Fintype Δ] [DecidableEq Δ] [Fintype T]
     (K : Matrix (Δ × T) (Δ × T) ℂ) : Prop :=
   partialTraceT K = 1
 
-theorem isTNI_of_isTP {Δ T : Type*} [Fintype Δ] [DecidableEq Δ] [Fintype T]
-    {K : Matrix (Δ × T) (Δ × T) ℂ} (h : IsTP K) : IsTNI K := by
-  unfold IsTP at h
-  unfold IsTNI
-  rw [h]
 
 /-- A channel induced by an isometry is trace-preserving (and hence CPTP). -/
 theorem isTP_channel_hasTypeChannel {f : Program} {T T' : DataType}
@@ -1281,11 +1144,6 @@ theorem isTP_channel_hasTypeChannel {f : Program} {T T' : DataType}
   rw [ChannelKernel_hasTypeChannel, partialTraceT_rankOneKernel]
   exact hf
 
-theorem isTNI_channel_hasTypeChannel_of_isometry {f : Program} {T T' : DataType}
-    (df : ProgramDerivation f (T ⇝ T'))
-    (hf : CoherentMatrix df * Matrix.conjTranspose (CoherentMatrix df) = 1) :
-    IsTNI (ChannelKernel (.hasTypeChannel df)) :=
-  isTNI_of_isTP (isTP_channel_hasTypeChannel df hf)
 
 /-! ## The `try` rule (trace non-increase) -/
 
@@ -1297,20 +1155,6 @@ noncomputable def Valuation.splitEquiv (Γ Δ : Context) :
   left_inv τ := (Valuation.split_append_inv Γ Δ τ).symm
   right_inv p := by obtain ⟨σ, ρ⟩ := p; exact Valuation.split_append σ ρ
 
-theorem le_one_submatrix_equiv {β Δ : Type*} [Fintype β] [Fintype Δ]
-    [DecidableEq β] [DecidableEq Δ] (e : β ≃ Δ) {M : Matrix Δ Δ ℂ} (h : M ≤ 1) :
-    M.submatrix e e ≤ 1 := by
-  rw [Matrix.le_iff] at h ⊢
-  have hsub := h.submatrix e
-  have heq : (1 - M).submatrix e e = 1 - M.submatrix e e := by
-    ext i j
-    simp only [Matrix.submatrix_apply, Matrix.sub_apply, Matrix.one_apply]
-    by_cases hij : i = j
-    · subst hij; simp
-    · have heij : e i ≠ e j := fun hh => hij (e.injective hh)
-      simp [hij, heij]
-  rw [← heq]
-  exact hsub
 
 /-- The partial trace of the `try` kernel is `I − (I−F₀)⊗(I−F₁)`. -/
 theorem partialTraceT_try {Δ₀ Δ₁ : Context} {e₀ e₁ : Expression} {T : DataType}
@@ -1463,34 +1307,9 @@ theorem isCP_of_posSemidef {Δ T : Type*} [Fintype Δ] [Fintype T]
   rw [posSemidef_eq_sum_rankOneKernel hK]
   exact IsCP.sum _ (fun k => isCP_rankOneKernel _)
 
-/-- The row used to expose one slice of the partial trace. -/
-noncomputable def ptM {Δ₀ Δ₁ : Type*} [DecidableEq Δ₀] [DecidableEq Δ₁]
-    (k : Δ₁) : Matrix (Δ₀ × Δ₁) Δ₀ ℂ :=
-  fun (δ₀, δ₁) τ₀ => if τ₀ = δ₀ ∧ δ₁ = k then 1 else 0
 
-/-- Kernel of the partial trace over the second factor. -/
-noncomputable def partialTraceKernel {Δ₀ Δ₁ : Type*} [DecidableEq Δ₀] [DecidableEq Δ₁] :
-    Matrix ((Δ₀ × Δ₁) × Δ₀) ((Δ₀ × Δ₁) × Δ₀) ℂ :=
-  fun ((δ₀, δ₁), τ₀) ((δ₀', δ₁'), τ₀') =>
-    if τ₀ = δ₀ then (if τ₀' = δ₀' then (if δ₁ = δ₁' then 1 else 0) else 0) else 0
 
-theorem partialTraceKernel_eq_sum {Δ₀ Δ₁ : Type*} [Fintype Δ₀] [Fintype Δ₁]
-    [DecidableEq Δ₀] [DecidableEq Δ₁] :
-    partialTraceKernel (Δ₀ := Δ₀) (Δ₁ := Δ₁)
-      = ∑ k : Δ₁, rankOneKernel (ptM (Δ₀ := Δ₀) (Δ₁ := Δ₁) k) := by
-  ext x y
-  obtain ⟨⟨δ₀, δ₁⟩, τ₀⟩ := x
-  obtain ⟨⟨δ₀', δ₁'⟩, τ₀'⟩ := y
-  simp only [partialTraceKernel, rankOneKernel, ptM, Matrix.sum_apply]
-  by_cases h0 : τ₀ = δ₀ <;> by_cases h0' : τ₀' = δ₀' <;> by_cases h1 : δ₁ = δ₁' <;>
-    simp_all [Finset.sum_ite_eq', Finset.mem_univ]
 
-/-- The partial trace over one factor is completely positive. -/
-theorem isCP_partialTraceKernel {Δ₀ Δ₁ : Type*} [Fintype Δ₀] [Fintype Δ₁]
-    [DecidableEq Δ₀] [DecidableEq Δ₁] :
-    IsCP (partialTraceKernel (Δ₀ := Δ₀) (Δ₁ := Δ₁)) := by
-  rw [partialTraceKernel_eq_sum]
-  exact IsCP.sum _ (fun k => isCP_rankOneKernel _)
 
 /-! ## The channel abstraction rule (complete positivity) -/
 
@@ -1516,11 +1335,6 @@ theorem channelAbsJ_eq_sum {Δ Δ₀ : Context} {e : Expression} {T : DataType}
   obtain ⟨v', τ'⟩ := y
   simp only [channelAbsJ, channelAbsM, rankOneKernel, Matrix.sum_apply, star_star]
 
-theorem isCP_channelAbsJ {Δ Δ₀ : Context} {e : Expression} {T : DataType}
-    (dp : PureDerivation [] (Δ ++ Δ₀) e T) :
-    IsCP (channelAbsJ dp) := by
-  rw [channelAbsJ_eq_sum]
-  exact IsCP.sum _ (fun τ₀ => isCP_rankOneKernel _)
 
 theorem ChannelKernel_hasChannelTypeAbs {Δ Δ₀ : Context} {e e' : Expression}
     {T T' : DataType} (dp : PureDerivation [] (Δ ++ Δ₀) e T)
@@ -1533,12 +1347,6 @@ theorem ChannelKernel_hasChannelTypeAbs {Δ Δ₀ : Context} {e e' : Expression}
   simp only [ChannelKernel, applyKernel, MixedKernel, channelAbsJ, programAmplitude.eq_7]
   simp only [Valuation.sum_enum]
 
-theorem isCP_channel_hasChannelTypeAbs {Δ Δ₀ : Context} {e e' : Expression}
-    {T T' : DataType} (dp : PureDerivation [] (Δ ++ Δ₀) e T)
-    (dm : MixedDerivation Δ e' T') (hdm : IsCP (MixedKernel dm)) :
-    IsCP (ChannelKernel (.hasChannelTypeAbs dp dm)) := by
-  rw [ChannelKernel_hasChannelTypeAbs]
-  exact isCP_applyKernel hdm (isCP_channelAbsJ dp)
 
 /-! ## Tensor products of CP kernels -/
 
@@ -1549,64 +1357,6 @@ noncomputable def tensorKernel {Δ0 T0 Δ1 T1 : Type*}
   fun ((δ0, δ1), (τ0, τ1)) ((δ0', δ1'), (τ0', τ1')) =>
     K0 (δ0, τ0) (δ0', τ0') * K1 (δ1, τ1) (δ1', τ1')
 
-/-- Complete positivity is closed under tensor products. -/
-theorem isCP_tensorKernel {Δ0 T0 Δ1 T1 : Type}
-    [Fintype Δ0] [Fintype T0] [Fintype Δ1] [Fintype T1]
-    [DecidableEq Δ0] [DecidableEq T0] [DecidableEq Δ1] [DecidableEq T1]
-    {K0 : Matrix (Δ0 × T0) (Δ0 × T0) ℂ}
-    {K1 : Matrix (Δ1 × T1) (Δ1 × T1) ℂ} (h0 : IsCP K0) (h1 : IsCP K1) :
-    IsCP (tensorKernel K0 K1) := by
-  intro α _ _ X hX
-  let e1 : ((α × Δ0) × Δ1) ≃ (α × (Δ0 × Δ1)) :=
-    { toFun := fun p => (p.1.1, (p.1.2, p.2))
-      invFun := fun p => ((p.1, p.2.1), p.2.2)
-      left_inv := by rintro ⟨⟨a, δ0⟩, δ1⟩; rfl
-      right_inv := by rintro ⟨a, δ0, δ1⟩; rfl }
-  let X1 : Matrix ((α × Δ0) × Δ1) ((α × Δ0) × Δ1) ℂ := X.submatrix e1 e1
-  have hX1 : X1.PosSemidef := by
-    change (X.submatrix e1 e1).PosSemidef
-    exact (Matrix.posSemidef_submatrix_equiv e1).mpr hX
-  have hY : (applyKernel K1 X1).PosSemidef := h1 (α × Δ0) X1 hX1
-  let e2 : ((α × T1) × Δ0) ≃ ((α × Δ0) × T1) :=
-    { toFun := fun p => ((p.1.1, p.2), p.1.2)
-      invFun := fun p => ((p.1.1, p.2), p.1.2)
-      left_inv := by rintro ⟨⟨a, τ1⟩, δ0⟩; rfl
-      right_inv := by rintro ⟨⟨a, δ0⟩, τ1⟩; rfl }
-  let Y0 : Matrix ((α × T1) × Δ0) ((α × T1) × Δ0) ℂ :=
-    (applyKernel K1 X1).submatrix e2 e2
-  have hY0 : Y0.PosSemidef := by
-    change ((applyKernel K1 X1).submatrix e2 e2).PosSemidef
-    exact (Matrix.posSemidef_submatrix_equiv e2).mpr hY
-  have hZ : (applyKernel K0 Y0).PosSemidef := h0 (α × T1) Y0 hY0
-  let e3 : ((α × T1) × T0) ≃ (α × (T0 × T1)) :=
-    { toFun := fun p => (p.1.1, (p.2, p.1.2))
-      invFun := fun p => ((p.1, p.2.2), p.2.1)
-      left_inv := by rintro ⟨⟨a, τ1⟩, τ0⟩; rfl
-      right_inv := by rintro ⟨a, τ0, τ1⟩; rfl }
-  have hEq : (applyKernel (tensorKernel K0 K1) X).submatrix e3 e3
-      = applyKernel K0 Y0 := by
-    ext x y
-    obtain ⟨⟨a, τ1⟩, τ0⟩ := x
-    obtain ⟨⟨a', τ1'⟩, τ0'⟩ := y
-    simp only [Matrix.submatrix_apply, applyKernel, tensorKernel, X1, Y0, e1, e2, e3,
-      Equiv.coe_fn_mk]
-    rw [Fintype.sum_prod_type]
-    simp_rw [Fintype.sum_prod_type]
-    simp only [Finset.mul_sum]
-    rw [show (∑ x : Δ0, ∑ x1 : Δ1, ∑ x2 : Δ0, ∑ x3 : Δ1,
-          K0 (x, τ0) (x2, τ0') * K1 (x1, τ1) (x3, τ1') * X (a, x, x1) (a', x2, x3))
-        = ∑ x : Δ0, ∑ x2 : Δ0, ∑ x1 : Δ1, ∑ x3 : Δ1,
-          K0 (x, τ0) (x2, τ0') * K1 (x1, τ1) (x3, τ1') * X (a, x, x1) (a', x2, x3) from by
-      apply Finset.sum_congr rfl; intro x _
-      exact Finset.sum_comm]
-    apply Finset.sum_congr rfl; intro b _
-    apply Finset.sum_congr rfl; intro b' _
-    apply Finset.sum_congr rfl; intro b1 _
-    apply Finset.sum_congr rfl; intro b1' _
-    ring
-  rw [← Matrix.posSemidef_submatrix_equiv e3]
-  rw [hEq]
-  exact hZ
 
 /-! ## Weighted partial trace positivity -/
 
@@ -1679,172 +1429,16 @@ noncomputable def tryC {Δ0 : Context} {e0 : Expression} {T : DataType}
     (d0 : MixedDerivation Δ0 e0 T) : Matrix (Valuation Δ0) (Valuation Δ0) ℂ :=
   1 - partialTraceT (MixedKernel d0)
 
-/-- The success input of the `try` rule. -/
-noncomputable def tryY {α : Type} [Fintype α] {Δ0 Δ1 : Context}
-    (X : Matrix (α × Valuation (Δ0 ++ Δ1)) (α × Valuation (Δ0 ++ Δ1)) ℂ) :
-    Matrix (α × Valuation Δ0) (α × Valuation Δ0) ℂ :=
-  fun (a, τ0) (a', τ0') => ∑ τ1 : Valuation Δ1, X (a, τ0.append τ1) (a', τ0'.append τ1)
 
-/-- The failure input of the `try` rule. -/
-noncomputable def tryZ {α : Type} [Fintype α] {Δ0 Δ1 : Context}
-    {e0 : Expression} {T : DataType} (d0 : MixedDerivation Δ0 e0 T)
-    (X : Matrix (α × Valuation (Δ0 ++ Δ1)) (α × Valuation (Δ0 ++ Δ1)) ℂ) :
-    Matrix (α × Valuation Δ1) (α × Valuation Δ1) ℂ :=
-  fun (a, τ1) (a', τ1') => ∑ τ0 : Valuation Δ0, ∑ τ0' : Valuation Δ0,
-    tryC d0 τ0 τ0' * X (a, τ0.append τ1) (a', τ0'.append τ1')
 
-/-- Operational decomposition of the `try` rule into its success and failure
-parts. -/
-theorem applyKernel_try_decomp {Δ0 Δ1 : Context} {e0 e1 : Expression} {T : DataType}
-    (hΔ : Context.WellFormed (Δ0 ++ Δ1))
-    (d0 : MixedDerivation Δ0 e0 T) (d1 : MixedDerivation Δ1 e1 T)
-    {α : Type} [Fintype α] [DecidableEq α]
-    (X : Matrix (α × Valuation (Δ0 ++ Δ1)) (α × Valuation (Δ0 ++ Δ1)) ℂ) :
-    applyKernel (MixedKernel (.hasTypeTry hΔ d0 d1)) X
-      = applyKernel (MixedKernel d0) (tryY X) + applyKernel (MixedKernel d1) (tryZ d0 X) := by
-  ext x y
-  obtain ⟨a, v⟩ := x
-  obtain ⟨a', v'⟩ := y
-  simp only [applyKernel, MixedKernel]
-  rw [Valuation.sum_append (f := fun τ => ∑ τ', mixedAmplitude (MixedDerivation.hasTypeTry hΔ d0 d1) τ τ' v v' * X (a, τ) (a', τ'))]
-  simp_rw [Valuation.sum_append]
-  simp only [mixedAmplitude.eq_4, Valuation.split_append]
-  simp only [Value.sum_enum]
-  simp only [applyKernel, tryY, tryZ, tryC, Matrix.add_apply]
-  simp only [add_mul, Finset.sum_add_distrib]
-  congr 1
-  · have hcol : ∀ (x : Valuation Δ0) (x1 : Valuation Δ1) (x2 : Valuation Δ0),
-        (∑ x3 : Valuation Δ1, (if x1 = x3 then (1:ℂ) else 0) *
-          mixedAmplitude d0 x x2 v v' * X (a, x.append x1) (a', x2.append x3))
-        = mixedAmplitude d0 x x2 v v' * X (a, x.append x1) (a', x2.append x1) := by
-      intro x x1 x2
-      rw [Finset.sum_eq_single x1]
-      · rw [ite_eq_left rfl, one_mul]
-      · intro x3 _ hx3
-        simp [Ne.symm hx3]
-      · intro h; exact absurd (Finset.mem_univ x1) h
-    simp_rw [hcol]
-    rw [show (∑ x : Valuation Δ0, ∑ x1 : Valuation Δ1, ∑ x2 : Valuation Δ0,
-          mixedAmplitude d0 x x2 v v' * X (a, x.append x1) (a', x2.append x1))
-        = ∑ x : Valuation Δ0, ∑ x2 : Valuation Δ0, ∑ x1 : Valuation Δ1,
-          mixedAmplitude d0 x x2 v v' * X (a, x.append x1) (a', x2.append x1) from by
-      apply Finset.sum_congr rfl; intro x _
-      exact Finset.sum_comm]
-    simp only [Finset.mul_sum]
-  · have hC : ∀ (x : Valuation Δ0) (x2 : Valuation Δ0),
-        ((if x = x2 then (1:ℂ) else 0) - ∑ w, mixedAmplitude d0 x x2 w w)
-        = (1 - partialTraceT (MixedKernel d0)) x x2 := by
-      intro x x2
-      simp only [Matrix.sub_apply, Matrix.one_apply, partialTraceT, MixedKernel]
-    simp_rw [hC]
-    rw [show (∑ x : Valuation Δ0, ∑ x1 : Valuation Δ1, ∑ x2 : Valuation Δ0, ∑ x3 : Valuation Δ1,
-          (1 - partialTraceT (MixedKernel d0)) x x2 * mixedAmplitude d1 x1 x3 v v' *
-            X (a, x.append x1) (a', x2.append x3))
-        = ∑ x1 : Valuation Δ1, ∑ x3 : Valuation Δ1, ∑ x : Valuation Δ0, ∑ x2 : Valuation Δ0,
-          (1 - partialTraceT (MixedKernel d0)) x x2 * mixedAmplitude d1 x1 x3 v v' *
-            X (a, x.append x1) (a', x2.append x3) from by
-      calc (∑ x : Valuation Δ0, ∑ x1 : Valuation Δ1, ∑ x2 : Valuation Δ0, ∑ x3 : Valuation Δ1,
-            (1 - partialTraceT (MixedKernel d0)) x x2 * mixedAmplitude d1 x1 x3 v v' *
-              X (a, x.append x1) (a', x2.append x3))
-          = ∑ x : Valuation Δ0, ∑ x1 : Valuation Δ1, ∑ x3 : Valuation Δ1, ∑ x2 : Valuation Δ0,
-              (1 - partialTraceT (MixedKernel d0)) x x2 * mixedAmplitude d1 x1 x3 v v' *
-                X (a, x.append x1) (a', x2.append x3) := by
-            apply Finset.sum_congr rfl; intro x _
-            apply Finset.sum_congr rfl; intro x1 _
-            exact Finset.sum_comm
-        _ = ∑ x1 : Valuation Δ1, ∑ x : Valuation Δ0, ∑ x3 : Valuation Δ1, ∑ x2 : Valuation Δ0,
-              (1 - partialTraceT (MixedKernel d0)) x x2 * mixedAmplitude d1 x1 x3 v v' *
-                X (a, x.append x1) (a', x2.append x3) := by
-            rw [Finset.sum_comm]
-        _ = ∑ x1 : Valuation Δ1, ∑ x3 : Valuation Δ1, ∑ x : Valuation Δ0, ∑ x2 : Valuation Δ0,
-              (1 - partialTraceT (MixedKernel d0)) x x2 * mixedAmplitude d1 x1 x3 v v' *
-                X (a, x.append x1) (a', x2.append x3) := by
-            apply Finset.sum_congr rfl; intro x1 _
-            rw [Finset.sum_comm]]
-    simp only [MixedKernel, Finset.mul_sum]
-    apply Finset.sum_congr rfl; intro x1 _
-    apply Finset.sum_congr rfl; intro x3 _
-    apply Finset.sum_congr rfl; intro x _
-    apply Finset.sum_congr rfl; intro x2 _
-    ring
 
 /-! ## The `try` rule (complete positivity) -/
 
 section TryCP
 variable {α : Type} [Fintype α] [DecidableEq α] {Δ0 Δ1 : Context}
 
-theorem tryY_psd {X : Matrix (α × Valuation (Δ0 ++ Δ1)) (α × Valuation (Δ0 ++ Δ1)) ℂ}
-    (hX : X.PosSemidef) : Matrix.PosSemidef (tryY X) := by
-  let eY : ((α × Valuation Δ0) × Valuation Δ1) ≃ (α × Valuation (Δ0 ++ Δ1)) :=
-    { toFun := fun p => (p.1.1, p.1.2.append p.2)
-      invFun := fun q => ((q.1, q.2.split.1), q.2.split.2)
-      left_inv := by
-        rintro ⟨⟨a, τ0⟩, τ1⟩
-        show ((a, (τ0.append τ1).split.1), (τ0.append τ1).split.2) = ((a, τ0), τ1)
-        rw [Valuation.split_append]
-      right_inv := by
-        rintro ⟨a, τ⟩
-        show (a, τ.split.1.append τ.split.2) = (a, τ)
-        exact congrArg (fun x => (a, x)) (Valuation.split_append_inv Δ0 Δ1 τ).symm }
-  let X1 : Matrix ((α × Valuation Δ0) × Valuation Δ1)
-      ((α × Valuation Δ0) × Valuation Δ1) ℂ := X.submatrix eY eY
-  have hX1 : X1.PosSemidef := (Matrix.posSemidef_submatrix_equiv eY).mpr hX
-  have h := posSemidef_weightedTrace (Δ := Valuation Δ1) (α := α × Valuation Δ0)
-    (C := (1 : Matrix (Valuation Δ1) (Valuation Δ1) ℂ)) Matrix.PosSemidef.one hX1
-  have heq : tryY X = (fun a a' => ∑ δ, ∑ δ', (1 : Matrix (Valuation Δ1) (Valuation Δ1) ℂ) δ δ'
-      * X1 (a, δ) (a', δ')) := by
-    ext a a'
-    obtain ⟨a0, τ0⟩ := a
-    obtain ⟨a0', τ0'⟩ := a'
-    simp only [tryY, X1, eY, Matrix.submatrix_apply, Equiv.coe_fn_mk, Matrix.one_apply]
-    rw [show (∑ δ : Valuation Δ1, ∑ δ' : Valuation Δ1,
-          (if δ = δ' then (1:ℂ) else 0) * X (a0, τ0.append δ) (a0', τ0'.append δ'))
-        = ∑ δ : Valuation Δ1, X (a0, τ0.append δ) (a0', τ0'.append δ) from by
-      apply Finset.sum_congr rfl; intro δ _
-      rw [Finset.sum_eq_single δ]
-      · simp
-      · intro δ' _ hδ; simp [Ne.symm hδ]
-      · intro h; exact absurd (Finset.mem_univ δ) h]
-  rw [heq]; exact h
 
-theorem tryZ_psd {e0 : Expression} {T : DataType} {d0 : MixedDerivation Δ0 e0 T}
-    {X : Matrix (α × Valuation (Δ0 ++ Δ1)) (α × Valuation (Δ0 ++ Δ1)) ℂ}
-    (hC : (tryC d0).PosSemidef) (hX : X.PosSemidef) : Matrix.PosSemidef (tryZ d0 X) := by
-  let eZ : ((α × Valuation Δ1) × Valuation Δ0) ≃ (α × Valuation (Δ0 ++ Δ1)) :=
-    { toFun := fun p => (p.1.1, p.2.append p.1.2)
-      invFun := fun q => ((q.1, q.2.split.2), q.2.split.1)
-      left_inv := by
-        rintro ⟨⟨a, τ1⟩, τ0⟩
-        show ((a, (τ0.append τ1).split.2), (τ0.append τ1).split.1) = ((a, τ1), τ0)
-        rw [Valuation.split_append]
-      right_inv := by
-        rintro ⟨a, τ⟩
-        show (a, τ.split.1.append τ.split.2) = (a, τ)
-        exact congrArg (fun x => (a, x)) (Valuation.split_append_inv Δ0 Δ1 τ).symm }
-  let X2 : Matrix ((α × Valuation Δ1) × Valuation Δ0)
-      ((α × Valuation Δ1) × Valuation Δ0) ℂ := X.submatrix eZ eZ
-  have hX2 : X2.PosSemidef := (Matrix.posSemidef_submatrix_equiv eZ).mpr hX
-  have h := posSemidef_weightedTrace (Δ := Valuation Δ0) (α := α × Valuation Δ1)
-    (C := tryC d0) hC hX2
-  have heq : tryZ d0 X = (fun a a' => ∑ δ, ∑ δ', (tryC d0) δ δ'
-      * X2 (a, δ) (a', δ')) := by
-    ext a a'
-    obtain ⟨a1, τ1⟩ := a
-    obtain ⟨a1', τ1'⟩ := a'
-    simp only [tryZ, X2, eZ, Matrix.submatrix_apply, Equiv.coe_fn_mk]
-  rw [heq]; exact h
 
-theorem isCP_mixedTry {e0 e1 : Expression} {T : DataType}
-    (hΔ : Context.WellFormed (Δ0 ++ Δ1))
-    (d0 : MixedDerivation Δ0 e0 T) (d1 : MixedDerivation Δ1 e1 T)
-    (h0 : IsCP (MixedKernel d0)) (h1 : IsCP (MixedKernel d1))
-    (htni0 : IsTNI (MixedKernel d0)) :
-    IsCP (MixedKernel (.hasTypeTry hΔ d0 d1)) := by
-  intro α _ _ X hX
-  rw [applyKernel_try_decomp hΔ d0 d1 X]
-  apply Matrix.PosSemidef.add
-  · exact h0 α (tryY X) (tryY_psd hX)
-  · exact h1 α (tryZ d0 X) (tryZ_psd (Matrix.le_iff.mp htni0) hX)
 
 end TryCP
 
@@ -2048,13 +1642,6 @@ theorem MixedKernel_posSemidef_pair {Δ Δ₀ Δ₁ : Context} {e₀ e₁ : Expr
   rw [MixedKernel_pair hΔ d₀ d₁]
   exact (tensorKernel_posSemidef h0 h1).submatrix _
 
-theorem isCP_mixedPair {Δ Δ₀ Δ₁ : Context} {e₀ e₁ : Expression}
-    {T₀ T₁ : DataType} (hΔ : Context.WellFormed (Δ ++ Δ₀ ++ Δ₁))
-    (d₀ : MixedDerivation (Δ ++ Δ₀) e₀ T₀)
-    (d₁ : MixedDerivation (Δ ++ Δ₁) e₁ T₁)
-    (h0 : (MixedKernel d₀).PosSemidef) (h1 : (MixedKernel d₁).PosSemidef) :
-    IsCP (MixedKernel (.hasMixedTypePair hΔ d₀ d₁)) :=
-  isCP_of_posSemidef (MixedKernel_posSemidef_pair hΔ d₀ d₁ h0 h1)
 
 /-! ### Choi positivity of `try` -/
 
@@ -2193,33 +1780,6 @@ theorem channel_isCPTP_of_isometry {f : Program} {T T' : DataType}
     IsCPTP (ChannelKernel (.hasTypeChannel df)) :=
   ⟨isCP_channel_hasTypeChannel df, isTP_channel_hasTypeChannel df hf⟩
 
-/-- The abstracted channel is trace preserving when the mixed kernel is trace
-preserving and the pure witness is an isometry. -/
-theorem isTP_channel_hasChannelTypeAbs {Δ Δ₀ : Context} {e e' : Expression}
-    {T T' : DataType} (dp : PureDerivation [] (Δ ++ Δ₀) e T)
-    (dm : MixedDerivation Δ e' T')
-    (hTP : IsTP (MixedKernel dm))
-    (hIso : Matrix.conjTranspose (PureMatrix dp .nil) * PureMatrix dp .nil = 1) :
-    IsTP (ChannelKernel (.hasChannelTypeAbs dp dm)) := by
-  unfold IsTP at hTP ⊢
-  rw [ChannelKernel_hasChannelTypeAbs]
-  rw [partialTraceT_applyKernel]
-  funext τ τ'
-  have hK : partialTraceT (MixedKernel dm) = (1 : Matrix (Valuation Δ) (Valuation Δ) ℂ) := hTP
-  rw [hK]
-  simp only [Matrix.one_apply]
-  rw [show (∑ w : Valuation Δ, ∑ w' : Valuation Δ,
-      (if w = w' then (1:ℂ) else 0) * channelAbsJ dp (τ, w) (τ', w'))
-      = ∑ w : Valuation Δ, channelAbsJ dp (τ, w) (τ', w) from by
-    apply Finset.sum_congr rfl; intro w _
-    rw [Finset.sum_eq_single w]
-    · simp
-    · intro w' _ hw'; simp [Ne.symm hw']
-    · intro h; exact absurd (Finset.mem_univ w) h]
-  rw [show (∑ w : Valuation Δ, channelAbsJ dp (τ, w) (τ', w))
-      = partialTraceT (channelAbsJ dp) τ τ' from rfl]
-  rw [partialTraceT_channelAbsJ, hIso]
-  simp [Matrix.one_apply]
 
 
 
@@ -2399,17 +1959,10 @@ def right (T T' : DataType) (p : Pattern T') : Pattern (T ⊕ T') where
   e := p.e ▹ .right T T'
   d := .hasTypePureApp .hasTypeRight p.d
 
-theorem mat_left (T T' : DataType) (p : Pattern T) :
-    (Pattern.left T T' p).mat = p.mat * leftMatrix T T' := by
-  simp only [Pattern.left, Pattern.mat, PureMatrix, pureMatrix_pureApp, coherentMatrix_left]
 
-theorem mat_right (T T' : DataType) (p : Pattern T') :
-    (Pattern.right T T' p).mat = p.mat * rightMatrix T T' := by
-  simp only [Pattern.right, Pattern.mat, PureMatrix, pureMatrix_pureApp, coherentMatrix_right]
 
 end Pattern
 
-theorem patternSum_nil {T : DataType} : patternSum ([] : List (Pattern T)) = 0 := rfl
 
 theorem patternSum_append {T : DataType} (ps qs : List (Pattern T)) :
     patternSum (ps ++ qs) = patternSum ps + patternSum qs := by
@@ -2677,64 +2230,9 @@ theorem pairTerm_tensor (q : Pattern T) (q' : Pattern T') (h : Context.WellForme
 
 
 
-theorem pairSum_fixed (q : Pattern T) (ps' : List (Pattern T'))
-    (h : ∀ q', Context.WellFormed (q.Γ ++ q'.Γ)) :
-    patternSum (ps'.map (fun q' => Pattern.pair q q' (h q')))
-      = (Matrix.kroneckerMap (· * ·) (Matrix.conjTranspose q.mat * q.mat)
-          (patternSum ps')).submatrix (Value.unpairEquiv T T') (Value.unpairEquiv T T') := by
-  induction ps' with
-  | nil =>
-      simp only [patternSum, List.map_nil, List.sum_nil]
-      rw [show Matrix.kroneckerMap (· * ·) (Matrix.conjTranspose q.mat * q.mat)
-            (0 : Matrix (Value T') (Value T') ℂ) = 0 from by
-        ext i j; simp [Matrix.kroneckerMap_apply]]
-      ext i j
-      simp
-  | cons q' ps' ih =>
-      rw [List.map_cons]
-      rw [show patternSum (Pattern.pair q q' (h q') :: ps'.map (fun q' => Pattern.pair q q' (h q')))
-            = Matrix.conjTranspose (Pattern.pair q q' (h q')).mat * (Pattern.pair q q' (h q')).mat
-              + patternSum (ps'.map (fun q' => Pattern.pair q q' (h q'))) from rfl]
-      rw [pairTerm_tensor q q' (h q'), ih]
-      rw [show patternSum (q' :: ps') = Matrix.conjTranspose q'.mat * q'.mat + patternSum ps' from rfl]
-      ext i j
-      simp only [Matrix.add_apply, Matrix.submatrix_apply, Matrix.kroneckerMap_apply]
-      ring
-
-theorem patternSum_pairs :
-    ∀ (qs : List (Pattern T)) (qs' : List (Pattern T'))
-      (h : ∀ q q', Context.WellFormed (q.Γ ++ q'.Γ)),
-    patternSum (qs.flatMap (fun q => qs'.map (fun q' => Pattern.pair q q' (h q q'))))
-      = (Matrix.kroneckerMap (· * ·) (patternSum qs) (patternSum qs')).submatrix
-          (Value.unpairEquiv T T') (Value.unpairEquiv T T') := by
-  intro qs
-  induction qs with
-  | nil =>
-      intro qs' h
-      rw [List.flatMap_nil]
-      ext i j
-      simp only [patternSum, List.map_nil, List.sum_nil, Matrix.submatrix_apply,
-        Matrix.kroneckerMap_apply]
-      simp
-  | cons q qs ih =>
-      intro qs' h
-      rw [List.flatMap_cons, patternSum_append, pairSum_fixed q qs' (h q)]
-      rw [ih qs' (fun q₂ q' => h q₂ q')]
-      rw [show patternSum (q :: qs) = Matrix.conjTranspose q.mat * q.mat + patternSum qs from rfl]
-      ext i j
-      simp only [Matrix.add_apply, Matrix.submatrix_apply, Matrix.kroneckerMap_apply]
-      ring
 
 
-theorem spanningPair_resolution (qs : List (Pattern T)) (qs' : List (Pattern T'))
-    (h : ∀ q q', Context.WellFormed (q.Γ ++ q'.Γ))
-    (h1 : patternSum qs = 1) (h2 : patternSum qs' = 1) :
-    patternSum (qs.flatMap (fun q => qs'.map (fun q' => Pattern.pair q q' (h q q')))) = 1 := by
-  rw [patternSum_pairs qs qs' h, h1, h2]
-  rw [show Matrix.kroneckerMap (· * ·) (1 : Matrix (Value T) (Value T) ℂ)
-        (1 : Matrix (Value T') (Value T') ℂ) = 1 from Matrix.one_kronecker_one]
-  ext i j
-  simp [Matrix.submatrix_apply, Matrix.one_apply, (Value.unpairEquiv T T').injective.eq_iff]
+
 
 
 
@@ -2766,101 +2264,11 @@ theorem pattern_qvar_resolution {T : DataType} {x : Variable} (p : Pattern T)
     add_zero, Pattern.mat]
   exact pureQVar_isometry d .nil rfl
 
-theorem pattern_left_factor_aux (n : Nat) :
-    ∀ {Γc Γ : Context} {e : Expression} {T T' : DataType}
-      (σ : Valuation Γc)
-      (d : PureDerivation Γc Γ (e ▹ .left T T') (T ⊕ T')), Γc = [] →
-      d.depth ≤ n →
-      ∃ (q : Pattern T),
-        Matrix.conjTranspose (PureMatrix d σ) * PureMatrix d σ
-          = Matrix.conjTranspose (Pattern.left T T' q).mat * (Pattern.left T T' q).mat := by
-  induction n with
-  | zero =>
-      intro Γc Γ e T T' σ d hΓc hd
-      cases d with
-      | hasTypePureApp df de =>
-          cases df with
-          | hasTypeLeft =>
-              subst hΓc
-              cases σ
-              exact ⟨⟨_, e, de⟩, rfl⟩
-      | hasTypePurePerm hΓw hΔw d' h1 h2 =>
-          simp only [PureDerivation.depth] at hd
-          omega
-  | succ n ih =>
-      intro Γc Γ e T T' σ d hΓc hd
-      cases d with
-      | hasTypePureApp df de =>
-          cases df with
-          | hasTypeLeft =>
-              subst hΓc
-              cases σ
-              exact ⟨⟨_, e, de⟩, rfl⟩
-      | hasTypePurePerm hΓw hΔw d' h1 h2 =>
-          simp only [PureDerivation.depth] at hd
-          have h0 : _ = ([] : Context) := List.Perm.eq_nil (hΓc ▸ h1)
-          subst h0
-          rw [PureMatrix_hasTypePurePerm]
-          rw [reindexMatrix_conjTranspose_mul]
-          have hd' : d'.depth ≤ n := by omega
-          obtain ⟨q, hq⟩ := ih (Valuation.reorder h1 σ) d' rfl hd'
-          exact ⟨q, hq⟩
 
 
 
-theorem pattern_right_factor_aux (n : Nat) :
-    ∀ {Γc Γ : Context} {e : Expression} {T T' : DataType}
-      (σ : Valuation Γc)
-      (d : PureDerivation Γc Γ (e ▹ .right T T') (T ⊕ T')), Γc = [] →
-      d.depth ≤ n →
-      ∃ (q : Pattern T'),
-        Matrix.conjTranspose (PureMatrix d σ) * PureMatrix d σ
-          = Matrix.conjTranspose (Pattern.right T T' q).mat * (Pattern.right T T' q).mat := by
-  induction n with
-  | zero =>
-      intro Γc Γ e T T' σ d hΓc hd
-      cases d with
-      | hasTypePureApp df de =>
-          cases df with
-          | hasTypeRight =>
-              subst hΓc
-              cases σ
-              exact ⟨⟨_, e, de⟩, rfl⟩
-      | hasTypePurePerm hΓw hΔw d' h1 h2 =>
-          simp only [PureDerivation.depth] at hd
-          omega
-  | succ n ih =>
-      intro Γc Γ e T T' σ d hΓc hd
-      cases d with
-      | hasTypePureApp df de =>
-          cases df with
-          | hasTypeRight =>
-              subst hΓc
-              cases σ
-              exact ⟨⟨_, e, de⟩, rfl⟩
-      | hasTypePurePerm hΓw hΔw d' h1 h2 =>
-          simp only [PureDerivation.depth] at hd
-          have h0 : _ = ([] : Context) := List.Perm.eq_nil (hΓc ▸ h1)
-          subst h0
-          rw [PureMatrix_hasTypePurePerm]
-          rw [reindexMatrix_conjTranspose_mul]
-          have hd' : d'.depth ≤ n := by omega
-          obtain ⟨q, hq⟩ := ih (Valuation.reorder h1 σ) d' rfl hd'
-          exact ⟨q, hq⟩
 
-theorem pattern_left_factor {Γ : Context} {e : Expression} {T T' : DataType}
-    (d : PureDerivation [] Γ (e ▹ .left T T') (T ⊕ T')) :
-    ∃ (q : Pattern T),
-      Matrix.conjTranspose (PureMatrix d .nil) * PureMatrix d .nil
-        = Matrix.conjTranspose (Pattern.left T T' q).mat * (Pattern.left T T' q).mat :=
-  pattern_left_factor_aux d.depth .nil d rfl (le_refl _)
 
-theorem pattern_right_factor {Γ : Context} {e : Expression} {T T' : DataType}
-    (d : PureDerivation [] Γ (e ▹ .right T T') (T ⊕ T')) :
-    ∃ (q : Pattern T'),
-      Matrix.conjTranspose (PureMatrix d .nil) * PureMatrix d .nil
-        = Matrix.conjTranspose (Pattern.right T T' q).mat * (Pattern.right T T' q).mat :=
-  pattern_right_factor_aux d.depth .nil d rfl (le_refl _)
 
 
 
@@ -2968,36 +2376,6 @@ theorem pattern_left_factor' {T T' : DataType} (p : Pattern (T ⊕ T')) (e₀ : 
   cases he
   exact pattern_left_factorE d
 
-theorem patternSum_left_lift {T T' : DataType} :
-    ∀ (es : List Expression) (ps : List (Pattern (T ⊕ T'))),
-      ps.map (·.e) = es.map (· ▹ .left T T') →
-      ∃ qs : List (Pattern T), qs.map (·.e) = es ∧
-        patternSum ps = patternSum (qs.map (Pattern.left T T')) := by
-  intro es
-  induction es with
-  | nil =>
-      intro ps h
-      have h0 : ps.map (fun p => p.e) = [] := by simpa using h
-      have hps : ps = [] := List.map_eq_nil_iff.mp h0
-      subst hps
-      exact ⟨[], rfl, rfl⟩
-  | cons e₀ es' ih =>
-      intro ps h
-      cases ps with
-      | nil => simp at h
-      | cons p ps' =>
-          simp only [List.map_cons] at h
-          obtain ⟨hp, hps⟩ := List.cons.inj h
-          obtain ⟨q, hqe, hq⟩ := pattern_left_factor' p e₀ hp
-          obtain ⟨qs, hqmap, hqsum⟩ := ih ps' hps
-          refine ⟨q :: qs, ?_, ?_⟩
-          · simp [hqe, hqmap]
-          · simp only [patternSum, List.map_cons, List.sum_cons]
-            rw [hq]
-            change (Pattern.left T T' q).mat.conjTranspose * (Pattern.left T T' q).mat + patternSum ps'
-              = (Pattern.left T T' q).mat.conjTranspose * (Pattern.left T T' q).mat
-                + patternSum (qs.map (Pattern.left T T'))
-            rw [hqsum]
 
 
 
@@ -3088,36 +2466,7 @@ theorem spanningSum_sem {T T' : DataType} (es₁ es₂ : List Expression)
 
 
 
-theorem patternSum_pairs_of_one {T T' : DataType} (qs : List (Pattern T))
-    (inner : Pattern T → List (Pattern T'))
-    (h : ∀ q, patternSum (inner q) = 1)
-    (hgf : ∀ q q', Context.WellFormed (q.Γ ++ q'.Γ)) :
-    patternSum (qs.flatMap (fun q => (inner q).map (fun q' => Pattern.pair q q' (hgf q q'))))
-      = (Matrix.kroneckerMap (· * ·) (patternSum qs) (1 : Matrix (Value T') (Value T') ℂ)).submatrix
-          (Value.unpairEquiv T T') (Value.unpairEquiv T T') := by
-  induction qs with
-  | nil =>
-      simp only [List.flatMap_nil]
-      ext i j; simp [patternSum]
-  | cons q qs ih =>
-      rw [List.flatMap_cons, patternSum_append, pairSum_fixed q (inner q) (hgf q)]
-      rw [h q]
-      rw [ih]
-      rw [show patternSum (q :: qs) = Matrix.conjTranspose q.mat * q.mat + patternSum qs from rfl]
-      ext i j
-      simp only [Matrix.add_apply, Matrix.submatrix_apply, Matrix.kroneckerMap_apply]
-      ring
 
-theorem spanningPair_resolution' {T T' : DataType} (qs : List (Pattern T))
-    (inner : Pattern T → List (Pattern T'))
-    (h : ∀ q, patternSum (inner q) = 1) (houter : patternSum qs = 1)
-    (hgf : ∀ q q', Context.WellFormed (q.Γ ++ q'.Γ)) :
-    patternSum (qs.flatMap (fun q => (inner q).map (fun q' => Pattern.pair q q' (hgf q q')))) = 1 := by
-  rw [patternSum_pairs_of_one qs inner h hgf, houter]
-  rw [show Matrix.kroneckerMap (· * ·) (1 : Matrix (Value T) (Value T) ℂ)
-        (1 : Matrix (Value T') (Value T') ℂ) = 1 from Matrix.one_kronecker_one]
-  ext i j
-  simp [Matrix.submatrix_apply, Matrix.one_apply, (Value.unpairEquiv T T').injective.eq_iff]
 
 
 
@@ -3491,14 +2840,6 @@ end Qunity
 
 namespace Qunity
 
-theorem pattern_term_expr {T : DataType} (p q : Pattern T) (he : p.e = q.e)
-    (h : SpanD T p.e) :
-    Matrix.conjTranspose p.mat * p.mat = Matrix.conjTranspose q.mat * q.mat := by
-  obtain ⟨Γp, ep, dp⟩ := p
-  obtain ⟨Γq, eq, dq⟩ := q
-  simp only at he
-  subst eq
-  exact pattern_term_expr_aux (dp.depth + dq.depth) h .nil .nil dp dq rfl rfl (le_refl _)
 
 theorem pattern_term_expr' {T : DataType} (e : Expression) (h : SpanD T e)
     (p q : Pattern T) (hp : p.e = e) (hq : q.e = e) :
@@ -3647,11 +2988,6 @@ theorem List.map_eq_append_split {α β : Type*} (f : α → β) :
           obtain ⟨ps1, ps2, hsplit, h1, h2⟩ := ih ps' B hps
           exact ⟨p :: ps1, ps2, by simp [hsplit], by simp [hp, h1], h2⟩
 
-theorem patternSum_eq_one_of_isEmpty {T T' : DataType} [IsEmpty (Value T)]
-    (ps : List (Pattern (T ⊗ T'))) : patternSum ps = 1 := by
-  ext i j
-  cases i with
-  | pair v _ => exact isEmptyElim v
 
 theorem patternSum_pairs_decomp_nonempty {T T' : DataType} :
     ∀ (l : List (Expression × List Expression)) (ps : List (Pattern (T ⊗ T'))),
@@ -4275,17 +3611,11 @@ theorem Pattern.basis_of_spanD {T : DataType} {e : Expression} (h : SpanD T e)
   intro σ v
   exact SpanD.basis_aux d.depth h d (le_refl _) .nil σ v
 
-theorem Pattern.basis_real {T : DataType} {p : Pattern T} (h : p.Basis)
-    (σ : Valuation p.Γ) (v : Value T) : star (p.mat σ v) = p.mat σ v := by
-  rcases h σ v with h | h <;> simp [h]
 
 theorem Pattern.basis_idem {T : DataType} {p : Pattern T} (h : p.Basis)
     (σ : Valuation p.Γ) (v : Value T) : star (p.mat σ v) * p.mat σ v = p.mat σ v := by
   rcases h σ v with h | h <;> simp [h]
 
-theorem Pattern.basis_nonneg {T : DataType} {p : Pattern T} (h : p.Basis)
-    (σ : Valuation p.Γ) (v : Value T) : 0 ≤ p.mat σ v := by
-  rcases h σ v with h | h <;> simp [h]
 
 theorem Spanning.pattern_basis {T : DataType} {es : List Expression} (h : Spanning T es)
     (p : Pattern T) (hp : p.e ∈ es) : p.Basis :=
@@ -4746,23 +4076,6 @@ end PureDerivation
 
 namespace PureDerivation
 
-/-- Under the hygiene convention, a `ctrl`'s branch-local context is disjoint
-from the whole `ctrl` context. -/
-theorem ctrl_branch_disjoint
-    {Γ Γ' Δ Δ' : Context} {l : List ((Expression × Expression) × Context)}
-    {e : Expression} {T T' : DataType} {hWF hMix hO} {dB} {hE}
-    (hhyg : (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF hMix hO dB hE).Hygienic)
-    {p : (Expression × Expression) × Context} (hp : p ∈ l) :
-    Disjoint (Context.dom p.2)
-      (Context.dom (Γ ++ Γ') ∪ Context.dom (Δ ++ Δ')) := by
-  have hsub : Context.dom p.2 ⊆
-      (PureDerivation.hasTypeCtrl Γ Γ' Δ Δ' l e T T' hWF hMix hO dB hE).branchNames := by
-    intro y hy
-    rw [Context.mem_dom_iff_in_context] at hy
-    rw [PureDerivation.branchNames, List.mem_toFinset]
-    exact List.mem_append_left _ (List.mem_append_left _
-      (List.mem_flatten.mpr ⟨p.2.map Prod.fst, List.mem_map.mpr ⟨p, hp, rfl⟩, hy⟩))
-  exact hhyg.2.mono_left hsub
 
 end PureDerivation
 
