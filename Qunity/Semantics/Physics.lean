@@ -7196,5 +7196,107 @@ theorem bodyBlock_kraus {Γ Γ' Δ Δ' Γⱼ : Context} {e' : Expression} {T' : 
   h.submatrix_injective (fun a => δ.append a)
     (fun _ _ he => Valuation.append_left_injective δ he)
 
+theorem Complex.norm_eq_re_of_nonneg {z : ℂ} (h : 0 ≤ z) : ‖z‖ = z.re := by
+  have hz : z = ((z.re : ℝ) : ℂ) := by
+    apply Complex.ext
+    · exact (Complex.ofReal_re z.re).symm
+    · rw [Complex.ofReal_im]; exact h.2.symm
+  rw [hz, Complex.norm_real, Complex.ofReal_re, Real.norm_eq_abs, abs_of_nonneg h.1]
+
+/-- The contribution of one branch (pattern `dPat`, body `dBody`) to the block
+matrix at fixed erased context `δ`. -/
+noncomputable def headBlock {Γ Γ' Δ Δ' Γⱼ : Context} {T T' : DataType}
+    {eⱼ e' : Expression}
+    (dPat : PureDerivation [] Γⱼ eⱼ T) (dBody : PureDerivation (Γ ++ Γ' ++ Γⱼ) (Δ ++ Δ') e' T')
+    (σ : Valuation (Γ ++ Γ')) (δ : Valuation Δ) (prob : Value T → ℂ) :
+    Matrix (Valuation Δ') (Value T') ℂ :=
+  fun a v => ((Value.enum T).map (fun u =>
+    prob u * ((Valuation.enum Γⱼ).map (fun σⱼ =>
+      star (pureAmplitude dPat .nil σⱼ u) *
+        pureAmplitude dBody (σ.append σⱼ) (δ.append a) v)).sum)).sum
+
+theorem headBlock_norm_le {Γ Γ' Δ Δ' Γⱼ : Context} {T T' : DataType}
+    {eⱼ e' : Expression}
+    (dPat : PureDerivation [] Γⱼ eⱼ T) (dBody : PureDerivation (Γ ++ Γ' ++ Γⱼ) (Δ ++ Δ') e' T')
+    (σ : Valuation (Γ ++ Γ')) (δ : Valuation Δ) (prob : Value T → ℂ)
+    (hprob : ∀ u, 0 ≤ prob u)
+    (hbasis : ∀ (σⱼ : Valuation Γⱼ) (u : Value T),
+      pureAmplitude dPat .nil σⱼ u = 0 ∨ pureAmplitude dPat .nil σⱼ u = 1)
+    (hbody : ∀ (σⱼ : Valuation Γⱼ), IsKraus
+      (fun (a : Valuation Δ') (v : Value T') =>
+        pureAmplitude dBody (σ.append σⱼ) (δ.append a) v)) :
+    ‖headBlock dPat dBody σ δ prob‖
+      ≤ ∑ u, (prob u).re * (∑ σⱼ, (pureAmplitude dPat .nil σⱼ u).re) := by
+  -- rewrite the List sums as Finset sums
+  have hrepr : headBlock dPat dBody σ δ prob =
+      fun a v => ∑ u, prob u * ∑ σⱼ, star (pureAmplitude dPat .nil σⱼ u) *
+        pureAmplitude dBody (σ.append σⱼ) (δ.append a) v := by
+    funext a v
+    simp only [headBlock, Value.sum_enum, Valuation.sum_enum]
+  rw [hrepr]
+  -- express as a weighted sum of C_u
+  set C : Value T → Matrix (Valuation Δ') (Value T') ℂ := fun u a v =>
+    ∑ σⱼ, star (pureAmplitude dPat .nil σⱼ u) *
+      pureAmplitude dBody (σ.append σⱼ) (δ.append a) v with hC
+  set bb : Valuation Γⱼ → Matrix (Valuation Δ') (Value T') ℂ :=
+    fun σⱼ a v => pureAmplitude dBody (σ.append σⱼ) (δ.append a) v with hbb
+  have hbbk : ∀ σⱼ, IsKraus (bb σⱼ) := fun σⱼ => hbody σⱼ
+  have hweighted : (fun a v => ∑ u, prob u * ∑ σⱼ, star (pureAmplitude dPat .nil σⱼ u) *
+        pureAmplitude dBody (σ.append σⱼ) (δ.append a) v) = ∑ u, prob u • C u := by
+    ext a v
+    conv_rhs => rw [Matrix.sum_apply]
+    apply Finset.sum_congr rfl
+    intro u _
+    rw [Matrix.smul_apply, smul_eq_mul]
+  rw [hweighted]
+  calc ‖∑ u, prob u • C u‖
+      ≤ ∑ u, ‖prob u • C u‖ := norm_sum_le _ _
+    _ = ∑ u, ‖prob u‖ * ‖C u‖ := by simp only [norm_smul]
+    _ = ∑ u, (prob u).re * ‖C u‖ := by
+        apply Finset.sum_congr rfl; intro u _; rw [Complex.norm_eq_re_of_nonneg (hprob u)]
+    _ ≤ ∑ u, (prob u).re * (∑ σⱼ, (pureAmplitude dPat .nil σⱼ u).re) := by
+        apply Finset.sum_le_sum
+        intro u _
+        apply mul_le_mul_of_nonneg_left _ (hprob u).1
+        -- bound ‖C u‖
+        have hCu : C u = ∑ σⱼ, star (pureAmplitude dPat .nil σⱼ u) • bb σⱼ := by
+          ext a v
+          rw [Matrix.sum_apply]
+          apply Finset.sum_congr rfl
+          intro σⱼ _
+          rw [Matrix.smul_apply, smul_eq_mul]
+        rw [hCu]
+        calc ‖∑ σⱼ, star (pureAmplitude dPat .nil σⱼ u) • bb σⱼ‖
+            ≤ ∑ σⱼ, ‖star (pureAmplitude dPat .nil σⱼ u) • bb σⱼ‖ := norm_sum_le _ _
+          _ = ∑ σⱼ, ‖star (pureAmplitude dPat .nil σⱼ u)‖ * ‖bb σⱼ‖ := by
+              apply Finset.sum_congr rfl; intro σⱼ _; rw [norm_smul]
+          _ ≤ ∑ σⱼ, (pureAmplitude dPat .nil σⱼ u).re * 1 := by
+              apply Finset.sum_le_sum
+              intro σⱼ _
+              apply mul_le_mul
+              · rcases hbasis σⱼ u with h | h
+                · simp [h]
+                · simp [h]
+              · exact isKraus_norm (hbody σⱼ)
+              · positivity
+              · rcases hbasis σⱼ u with h | h <;> simp [h]
+          _ = ∑ σⱼ, (pureAmplitude dPat .nil σⱼ u).re := by simp
+
+noncomputable def blockOf {Γ Γ' Δ Δ' : Context} {l : List ((Expression × Expression) × Context)}
+    {T T' : DataType} (dB : BranchDerivation Γ Γ' Δ Δ' l T T')
+    (σ : Valuation (Γ ++ Γ')) (δ : Valuation Δ) (prob : Value T → ℂ) :
+    Matrix (Valuation Δ') (Value T') ℂ :=
+  fun a v => branchAmplitude dB prob σ (δ.append a) v
+
+noncomputable def rowReal {T : DataType} (ps : List (Pattern T)) (u : Value T) : ℝ :=
+  (ps.map fun p => ∑ σ, (p.mat σ u).re).sum
+
+def BranchBodyKraus :
+    {Γ Γ' Δ Δ' : Context} → {l : List ((Expression × Expression) × Context)} →
+    {T T' : DataType} → BranchDerivation Γ Γ' Δ Δ' l T T' →
+    Valuation (Γ ++ Γ') → Prop
+  | _, _, _, _, _, _, _, .nil .., _ => True
+  | _, _, _, _, _, _, _, .cons _ dBody b', σ =>
+      (∀ σⱼ, IsKraus (PureMatrix dBody (σ.append σⱼ))) ∧ BranchBodyKraus b' σ
 
 end Qunity
