@@ -4,6 +4,7 @@ defaultTargets = ["qunity"]
 
 [[lean_lib]]
 name = "Qunity"
+allowNonModules = true
 
 [[lean_exe]]
 name = "qunity"
@@ -12,9 +13,9 @@ root = "Main"
 [[require]]
 name = "batteries"
 scope = "leanprover-community"
-rev = "main"
+rev = "18769424d1fbdc9c879be31a1c59d2f3aa5622b1"
 
 [[require]]
 name = "mathlib"
 scope = "leanprover-community"
-rev = "5ed2965256430c3649e86755f9576b54eca72435"
+rev = "v4.37.1"
