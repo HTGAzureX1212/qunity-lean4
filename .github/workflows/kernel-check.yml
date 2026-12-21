@@ -1,0 +1,40 @@
+name: Kernel check
+
+on:
+  schedule:
+    - cron: "0 3 * * 1" # Mondays 03:00 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: kernel-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # `lake check` needs Lean >= v4.35.0; skip on older toolchains.
+      - name: Does the toolchain support lake check?
+        id: toolchain
+        run: |
+          v=$(sed -E 's/.*:v([0-9]+)\.([0-9]+).*/\1 \2/' lean-toolchain)
+          set -- $v
+          if [ "$1" -gt 4 ] || { [ "$1" -eq 4 ] && [ "$2" -ge 35 ]; }; then
+            echo "supported=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "supported=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # `lake check` runs the project in a sandbox (bubblewrap), which needs
+      # unprivileged user namespaces; GitHub-hosted runners restrict them.
+      - if: steps.toolchain.outputs.supported == 'true'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - if: steps.toolchain.outputs.supported == 'true'
+        uses: leanprover/lean-action@v1
+        with:
+          lake-check: "true"

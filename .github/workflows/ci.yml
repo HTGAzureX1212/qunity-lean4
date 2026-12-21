@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Installs Elan from lean-toolchain, restores the .lake cache, fetches the
+      # Mathlib cache (Mathlib is a source dependency pinned by rev), builds
+      # with warnings treated as errors, and audits the axioms of every
+      # declaration (allowlist: propext, Classical.choice, Quot.sound).
+      - uses: leanprover/lean-action@v1
+        with:
+          build-args: "--wfail"
+          axiom-audit: true
+          # Not enabled:
+          #   mk_all-check - Qunity.lean is not (yet) exactly `lake exe mk_all`
+          #     output; regenerating it drops the root docstring on every branch.
+          #   leanchecker    - re-checks the whole Mathlib environment in the
+          #     kernel; far too slow and memory-heavy for a 240-min runner.
+          #   lake-check     - requires Lean v4.35.0+; this repo is on v4.34.0.
