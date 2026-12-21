@@ -732,7 +732,7 @@ theorem gphase_unwrap_relax (n : Nat) :
   | zero =>
       intro x Tx T' Γc Γq e γ d σ τ hx hd hh
       cases d with
-      | hasTypePureApp df de => cases df <;> simp only [PureDerivation.depth] at hd <;> omega
+      | hasTypePureApp df de => cases df ; simp only [PureDerivation.depth] at hd ; omega
       | hasTypePurePerm hw1 hw2 d' hp1 hp2 => simp only [PureDerivation.depth] at hd; omega
   | succ n ih =>
       intro x Tx T' Γc Γq e γ d σ τ hx hd hh
@@ -1278,7 +1278,7 @@ theorem binding_gphase_align {x : Variable} {Tx : DataType} {T : DataType}
     | zero =>
         intro Γc Γq d hd hx hb
         cases d with
-        | hasTypePureApp df de => cases df <;> simp only [PureDerivation.depth] at hd <;> omega
+        | hasTypePureApp df de => cases df ; simp only [PureDerivation.depth] at hd ; omega
         | hasTypePurePerm _ _ _ _ _ => simp only [PureDerivation.depth] at hd; omega
     | succ m ih =>
         intro Γc Γq d hd hx hb
@@ -1680,10 +1680,15 @@ theorem ctrl_diag_of_erases
   have hamp : ∀ (δ : Valuation Δ) (a : Valuation Δ') (v : Value T'),
       PureMatrix d σ (δ.append a) v = branchAmplitude dB (probD δ) σ (δ.append a) v := by
     intro δ a v
+    have hp : (fun u => mixedAmplitude dMix
+        ((Valuation.split (Γ := Γ) (Δ := Γ') σ).1.append
+          (Valuation.split (Γ := Δ) (Δ := Δ') (δ.append a)).1)
+        ((Valuation.split (Γ := Γ) (Δ := Γ') σ).1.append
+          (Valuation.split (Γ := Δ) (Δ := Δ') (δ.append a)).1) u u) = probD δ := by
+      funext u
+      rw [hprob δ a]
     rw [PureMatrix, pureAmplitude.eq_8]
-    congr 1
-    funext u
-    rw [hprob δ a]
+    simp only [hp]
   have hΔΔ' : Context.WellFormed (Δ ++ Δ') := Context.WellFormed.of_append_right4 hWF
   have hΔ : Context.WellFormed Δ := (Context.concatenation_well_formed_iff_disjoint.mp hΔΔ').1
   have hΔnodup : Δ.Nodup := Context.WellFormed.nodup hΔ
