@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Installs Elan from lean-toolchain, restores the .lake cache, fetches the
+      # Mathlib cache (Mathlib is a source dependency pinned by rev), then builds.
+      - uses: leanprover/lean-action@v1
