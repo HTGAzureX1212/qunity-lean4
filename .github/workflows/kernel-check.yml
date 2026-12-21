@@ -15,7 +15,7 @@ jobs:
     timeout-minutes: 360
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # `lake check` needs Lean >= v4.35.0; skip on older toolchains.
       - name: Does the toolchain support lake check?
