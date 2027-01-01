@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 240
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Installs Elan from lean-toolchain, restores the .lake cache, fetches the
       # Mathlib cache (Mathlib is a source dependency pinned by rev), builds
